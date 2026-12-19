@@ -15,3 +15,8 @@ Por defecto, la alarma solo se dispara si la IA (TensorFlow.js con el modelo COC
 3. Activa «Control a distancia» y publica en el canal: `armar`, `desarmar`, `estado`, `foto`, `encender` o `apagar` (con el PIN detrás si configuraste uno, p. ej. `armar 1234`).
 
 Cualquiera que conozca el nombre del canal puede leerlo y escribir en él: usa un nombre aleatorio y un PIN.
+
+## Flash y poca luz
+
+- **Flash:** apagado, automático si está oscuro (mientras está armada), solo al detectar movimiento, o siempre encendido. Funciona en navegadores y cámaras que permiten controlar la linterna (p. ej. Chrome en Android con la cámara trasera). También se controla a distancia con las órdenes `flash` y `sinflash`.
+- **Mejorar imagen con poca luz:** amplifica el brillo para detectar movimiento, para la IA y en las fotos, y reduce el ruido promediando píxeles.

@@ -19,6 +19,8 @@
   #reloj { position:absolute; left:10px; top:8px; font:600 13px ui-monospace,monospace; text-shadow:0 1px 3px #000; }
   #rec { position:absolute; right:10px; top:8px; font:600 13px system-ui; color:var(--alert); display:none; }
   #rec.on { display:block; }
+  #luz { position:absolute; left:10px; bottom:8px; font:600 12px system-ui; padding:3px 8px; border-radius:999px; background:rgba(0,0,0,.55); display:none; }
+  #luz.on { display:block; }
   #medidor { height:6px; background:var(--line); border-radius:3px; margin:10px 0 2px; overflow:hidden; position:relative; }
   #barra { height:100%; width:0; background:var(--accent); transition:width .1s; }
   #umbralMarca { position:absolute; top:0; bottom:0; width:2px; background:var(--alert); }
@@ -49,6 +51,7 @@
     <video id="video" playsinline muted autoplay></video>
     <div id="reloj"></div>
     <div id="rec">● REC</div>
+    <div id="luz"></div>
   </div>
   <div id="medidor"><div id="barra"></div><div id="umbralMarca"></div></div>
   <div class="nota">Nivel de movimiento (la línea roja es el umbral de alarma)</div>
@@ -78,6 +81,19 @@
     <div class="nota" id="iaEstado">IA sin cargar</div>
   </div>
 
+  <h2>Flash y poca luz</h2>
+  <div class="ajustes">
+    <label>Flash
+      <select id="flash">
+        <option value="apagado">Apagado</option>
+        <option value="auto">Automático si está oscuro (mientras está armada)</option>
+        <option value="detectar">Solo al detectar movimiento</option>
+        <option value="siempre">Siempre encendido</option>
+      </select></label>
+    <label>Mejorar imagen con poca luz <input id="nocturno" type="checkbox" checked></label>
+    <div class="nota" id="flashEstado">Enciende la cámara para comprobar si el flash está disponible.</div>
+  </div>
+
   <h2>Avisos al móvil y control a distancia (ntfy)</h2>
   <div class="ajustes">
     <label>Enviar avisos con foto <input id="ntfyOn" type="checkbox"></label>
@@ -97,7 +113,7 @@
         <li>Pulsa <b>+</b>, escribe el nombre del canal de arriba y suscríbete. También puedes abrir <a id="lnkCanal" target="_blank" rel="noopener"></a>.</li>
         <li>Activa «Enviar avisos con foto» y pulsa «Enviar prueba».</li>
         <li>Para controlar la cámara, activa «Control a distancia» y, desde la app ntfy, publica en el canal una de estas órdenes:
-          <b>armar</b>, <b>desarmar</b>, <b>estado</b>, <b>foto</b>, <b>encender</b>, <b>apagar</b>. Si pusiste PIN, añádelo detrás: <b>armar 1234</b>.</li>
+          <b>armar</b>, <b>desarmar</b>, <b>estado</b>, <b>foto</b>, <b>encender</b>, <b>apagar</b>, <b>flash</b> (siempre encendido), <b>sinflash</b>. Si pusiste PIN, añádelo detrás: <b>armar 1234</b>.</li>
       </ol>
       Cualquiera que conozca el nombre del canal puede ver los avisos y enviar órdenes: usa un nombre largo y aleatorio y, mejor, un PIN.
     </details>
@@ -116,7 +132,7 @@
 const $ = id => document.getElementById(id);
 const video = $('video'), cv = $('cv'), ctx = cv.getContext('2d', { willReadFrequently: true });
 const W = 64, H = 48;               // resolución reducida para analizar movimiento
-cv.width = W; cv.height = H;
+cv.width = W * 2; cv.height = H * 2;   // se promedia 2x2 para reducir el ruido (importante con poca luz)
 
 let stream = null, armada = false, armando = null, prev = null, wakeLock = null;
 let grabando = false, ultimoEvento = 0, audioCtx = null;
@@ -151,6 +167,7 @@ async function encender() {
     $('btnArmar').disabled = false;
     estado('Vigilando (desarmada)');
     log('Cámara encendida');
+    flashOn = false; infoFlash();
     pedirWakeLock();
     requestAnimationFrame(analizar);
   } catch (e) {
@@ -160,7 +177,8 @@ async function encender() {
 }
 function apagar() {
   if (stream) stream.getTracks().forEach(t => t.stop());
-  stream = null; prev = null; desarmar(true);
+  stream = null; prev = null; flashOn = false; desarmar(true);
+  if (typeof infoFlash === 'function') { infoFlash(); actualizarLuz(1); }
   $('btnCamara').textContent = 'Encender cámara';
   $('btnArmar').disabled = true;
   estado('Apagada');
@@ -199,16 +217,27 @@ function desarmar(silencioso) {
 function analizar() {
   if (!stream) return;
   if (video.readyState >= 2) {
-    ctx.drawImage(video, 0, 0, W, H);
-    const data = ctx.getImageData(0, 0, W, H).data;
-    const gris = new Uint8Array(W * H);
-    for (let i = 0, j = 0; i < data.length; i += 4, j++)
-      gris[j] = (data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114) | 0;
+    ctx.drawImage(video, 0, 0, W * 2, H * 2);
+    const data = ctx.getImageData(0, 0, W * 2, H * 2).data;
+    const gris = new Float32Array(W * H);
+    for (let y = 0; y < H * 2; y++) for (let x = 0; x < W * 2; x++) {
+      const i = (y * W * 2 + x) * 4;
+      gris[(y >> 1) * W + (x >> 1)] += (data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114) / 4;
+    }
+    let suma = 0; for (const g of gris) suma += g;
+    brillo = suma / gris.length;
+    // Con poca luz se amplifica la imagen para que los cambios se noten, y se sube el umbral por el ruido
+    const gan = $('nocturno').checked ? ganancia() : 1;
+    if (gan > 1) for (let k = 0; k < gris.length; k++) gris[k] = Math.min(255, gris[k] * gan);
+    const umbralPix = 20 + 6 * gan;
+    actualizarLuz(gan);
+    revisarFlash();
+    if (Date.now() < ignorarHasta) prev = null;   // la exposición se está ajustando (flash recién cambiado)
     if (prev) {
       let cambiados = 0, brilloTotal = 0;
       for (let k = 0; k < gris.length; k++) {
         brilloTotal += Math.abs(gris[k] - prev[k]);
-        if (Math.abs(gris[k] - prev[k]) > 25) cambiados++;
+        if (Math.abs(gris[k] - prev[k]) > umbralPix) cambiados++;
       }
       const frac = cambiados / gris.length;
       const cambioGlobal = brilloTotal / gris.length;
@@ -224,6 +253,52 @@ function analizar() {
   }
   setTimeout(() => requestAnimationFrame(analizar), 150); // ~6 análisis/s
 }
+
+// ---- Flash y poca luz ----
+let brillo = 128, flashOn = false, flashHasta = 0, ignorarHasta = 0, cambiandoFlash = false;
+const OSCURO = 45;
+function ganancia() { return brillo >= 90 ? 1 : Math.min(4, 110 / Math.max(brillo, 12)); }
+function pista() { return stream?.getVideoTracks()[0]; }
+function hayFlash() { try { return !!pista()?.getCapabilities?.().torch; } catch { return false; } }
+async function ponerFlash(on) {
+  if (!stream || on === flashOn || cambiandoFlash || !hayFlash()) return false;
+  cambiandoFlash = true;
+  try {
+    await pista().applyConstraints({ advanced: [{ torch: on }] });
+    flashOn = on; ignorarHasta = Date.now() + 1500;
+    log(on ? 'Flash encendido' : 'Flash apagado');
+    return true;
+  } catch (e) { log('No se pudo cambiar el flash: ' + e.message); return false; }
+  finally { cambiandoFlash = false; }
+}
+function revisarFlash() {
+  const m = $('flash').value;
+  const quiero = m === 'siempre'
+    || (m === 'detectar' && Date.now() < flashHasta)
+    || (m === 'auto' && armada && (flashOn || brillo < OSCURO));  // una vez encendido, sigue hasta desarmar
+  if (quiero !== flashOn) ponerFlash(quiero);
+}
+function actualizarLuz(gan) {
+  const t = flashOn ? 'Flash encendido' : brillo < OSCURO ? (gan > 1 ? 'Poca luz · imagen mejorada' : 'Poca luz') : '';
+  $('luz').textContent = t; $('luz').classList.toggle('on', !!t);
+  video.style.filter = gan > 1 ? `brightness(${gan.toFixed(2)}) contrast(1.1)` : '';
+}
+function infoFlash() {
+  $('flashEstado').textContent = !stream ? 'Enciende la cámara para comprobar si el flash está disponible.'
+    : hayFlash() ? 'Flash disponible en esta cámara.'
+    : 'Esta cámara o este navegador no permiten controlar el flash. Prueba con la cámara trasera en Chrome (Android). La mejora de imagen con poca luz sí funciona.';
+}
+// Imagen mejorada para la IA y las fotos cuando hay poca luz
+function filtroLuz() { const gan = $('nocturno').checked ? ganancia() : 1; return gan > 1 ? `brightness(${gan.toFixed(2)}) contrast(1.1)` : 'none'; }
+const iaCv = document.createElement('canvas');
+function fuenteIA() {
+  const f = filtroLuz();
+  if (f === 'none') return video;
+  iaCv.width = video.videoWidth; iaCv.height = video.videoHeight;
+  const g = iaCv.getContext('2d'); g.filter = f; g.drawImage(video, 0, 0);
+  return iaCv;
+}
+$('flash').onchange = () => { flashHasta = 0; revisarFlash(); };
 
 // ---- IA: reconocimiento de personas y animales (TensorFlow.js + COCO-SSD) ----
 let modelo = null, cargandoModelo = null, iaFallo = false, analizandoIA = false, ultimoIA = 0, ultimoIgnorado = 0;
@@ -261,7 +336,7 @@ async function verificarIA(frac) {
   if (!modelo) return evento(frac); // mientras la IA carga, cualquier movimiento cuenta
   analizandoIA = true; ultimoIA = Date.now();
   try {
-    const det = await modelo.detect(video, 10, 0.3);
+    const det = await modelo.detect(fuenteIA(), 10, 0.3);
     const personas = det.filter(d => d.class === 'person' && d.score * 100 >= +$('conf').value);
     if (personas.length) {
       log(`Persona detectada (${Math.round(Math.max(...personas.map(d => d.score)) * 100)}% de confianza)`);
@@ -284,8 +359,13 @@ function evento(frac, cajas = []) {
   setTimeout(() => { if (armada) estado('ARMADA', 'armada'); }, 2500);
   if ($('vibrar').checked && navigator.vibrate) navigator.vibrate([300, 100, 300]);
   if ($('sonido').checked) pitido();
-  captura(cajas).then(b => avisar(cajas.length ? '¡Persona detectada!' : '¡Movimiento detectado!',
+  const foto = () => captura(cajas).then(b => avisar(cajas.length ? '¡Persona detectada!' : '¡Movimiento detectado!',
     `${new Date().toLocaleString()} · ${pct}% de la imagen cambió`, b, true));
+  if ($('flash').value === 'detectar') {
+    flashHasta = Date.now() + Math.max(+$('dur').value, 20) * 1000;
+    if (!flashOn) { ponerFlash(true).then(ok => setTimeout(foto, ok ? 900 : 0)); }
+    else foto();
+  } else foto();
   if ($('grabar').checked && !grabando) grabarClip();
 }
 
@@ -298,7 +378,9 @@ function captura(cajas = [], guardar = true) {
   const c = document.createElement('canvas');
   c.width = video.videoWidth; c.height = video.videoHeight;
   const g = c.getContext('2d');
+  g.filter = filtroLuz();
   g.drawImage(video, 0, 0);
+  g.filter = 'none';
   g.lineWidth = Math.max(3, c.width / 250); g.strokeStyle = '#ef4444';
   for (const d of cajas) g.strokeRect(...d.bbox);
   g.font = `${Math.round(c.height / 25)}px monospace`; g.fillStyle = '#fff'; g.shadowColor = '#000'; g.shadowBlur = 4;
@@ -307,7 +389,7 @@ function captura(cajas = [], guardar = true) {
 }
 
 // ---- ntfy: avisos al móvil y control a distancia ----
-const cfgIds = ['ntfyOn', 'ctlOn', 'topic', 'pin', 'server'];
+const cfgIds = ['ntfyOn', 'ctlOn', 'topic', 'pin', 'server', 'flash', 'nocturno'];
 function guardarCfg() {
   try { localStorage.setItem('camara-ntfy', JSON.stringify(Object.fromEntries(cfgIds.map(i => [i, v($(i))])))); } catch {}
 }
@@ -346,11 +428,13 @@ function escuchar() {
   };
 }
 function nombreEstado() {
-  return !stream ? 'cámara apagada' : armada ? 'ARMADA' : armando ? 'armándose' : 'encendida, desarmada';
+  if (!stream) return 'cámara apagada';
+  return (armada ? 'ARMADA' : armando ? 'armándose' : 'encendida, desarmada')
+    + (flashOn ? ' · flash encendido' : '') + (brillo < OSCURO ? ' · poca luz' : '');
 }
 async function orden(txt) {
   const [cmd, pin = ''] = txt.split(/\s+/);
-  const validas = ['armar', 'desarmar', 'estado', 'foto', 'encender', 'apagar'];
+  const validas = ['armar', 'desarmar', 'estado', 'foto', 'encender', 'apagar', 'flash', 'sinflash'];
   if (!validas.includes(cmd)) return;
   if ($('pin').value.trim() && pin !== $('pin').value.trim()) {
     log(`Orden «${cmd}» rechazada: PIN incorrecto`);
@@ -362,6 +446,13 @@ async function orden(txt) {
     if (!stream) return avisar('No se pudo armar', 'La cámara no se pudo encender');
     if (armada) return avisar('Ya estaba armada', 'La cámara sigue vigilando');
     desarmar(true); return armar(0, () => avisar('Cámara armada', 'Te avisaré si detecto a alguien'));
+  }
+  if (cmd === 'flash' || cmd === 'sinflash') {
+    $('flash').value = cmd === 'flash' ? 'siempre' : 'apagado'; flashHasta = 0;
+    const ok = !stream || hayFlash();
+    if (stream) revisarFlash();
+    return avisar(cmd === 'flash' ? 'Flash' : 'Sin flash', !ok ? 'Este teléfono no permite controlar el flash'
+      : cmd === 'flash' ? (stream ? 'Flash encendido' : 'Se encenderá al encender la cámara') : 'Flash apagado');
   }
   if (cmd === 'desarmar') { desarmar(); return avisar('Cámara desarmada', 'La alarma está desactivada'); }
   if (cmd === 'apagar') { apagar(); log('Cámara apagada'); return avisar('Cámara apagada', 'Sigo escuchando órdenes mientras la página esté abierta'); }
@@ -379,7 +470,7 @@ async function orden(txt) {
   if (!$('topic').value) $('topic').value = canalAleatorio();
   const pintar = () => { $('lnkCanal').href = canalUrl(); $('lnkCanal').textContent = canalUrl(); };
   pintar(); guardarCfg();
-  for (const i of cfgIds) $(i).addEventListener('change', () => { pintar(); guardarCfg(); if (i !== 'ntfyOn' && i !== 'pin') escuchar(); });
+  for (const i of cfgIds) $(i).addEventListener('change', () => { pintar(); guardarCfg(); if (['ctlOn', 'topic', 'server'].includes(i)) escuchar(); });
   $('btnNuevoCanal').onclick = () => { $('topic').value = canalAleatorio(); pintar(); guardarCfg(); escuchar(); ntfyMsg('Canal nuevo: suscríbete a él en la app ntfy'); };
   $('btnPrueba').onclick = async () => {
     if (!$('ntfyOn').checked) { $('ntfyOn').checked = true; guardarCfg(); }
