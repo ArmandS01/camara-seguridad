@@ -383,8 +383,8 @@ function evento(frac, cajas = []) {
   setTimeout(() => { if (armada) estado('ARMADA', 'armada'); }, 2500);
   if ($('vibrar').checked && navigator.vibrate) navigator.vibrate([300, 100, 300]);
   if ($('sonido').checked) pitido();
-  const foto = () => captura(cajas).then(b => avisar(cajas.length ? '¡Persona detectada!' : '¡Movimiento detectado!',
-    `${new Date().toLocaleString()} · ${pct}% de la imagen cambió`, b, true));
+  const foto = () => captura(cajas).then(b => avisoAlarma(cajas.length ? '¡Persona detectada!' : '¡Movimiento detectado!',
+    `${new Date().toLocaleString()} · ${pct}% de la imagen cambió`, b));
   if ($('flash').value === 'detectar') {
     flashHasta = Date.now() + Math.max(+$('dur').value, 20) * 1000;
     if (!flashOn) { ponerFlash(true).then(ok => setTimeout(foto, ok ? 900 : 0)); }
@@ -427,14 +427,40 @@ function canalUrl() { return servidor() + '/' + encodeURIComponent($('topic').va
 function ntfyMsg(t, cls) { $('ntfyEstado').textContent = t; $('ntfyEstado').style.color = cls === 'mal' ? 'var(--alert)' : ''; }
 
 async function avisar(titulo, mensaje, foto, urgente) {
-  if (!$('ntfyOn').checked || !$('topic').value.trim()) return;
-  const q = new URLSearchParams({ title: titulo, message: mensaje, priority: urgente ? '5' : '3', tags: urgente ? 'rotating_light' : 'camera' });
-  if (foto) q.set('filename', nombre('jpg'));
+  if (!$('ntfyOn').checked) { if (urgente) log('Aviso al móvil NO enviado: «Enviar avisos con foto» está desactivado'); return; }
+  if (!$('topic').value.trim()) { if (urgente) log('Aviso al móvil NO enviado: falta el canal'); return; }
+  const enviar = async conFoto => {
+    const q = new URLSearchParams({ title: titulo, message: mensaje, priority: urgente ? '5' : '3', tags: urgente ? 'rotating_light' : 'camera' });
+    if (conFoto) q.set('filename', nombre('jpg'));
+    const res = await fetch(canalUrl() + '?' + q, { method: 'PUT', body: conFoto ? foto : mensaje });
+    if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + (await res.text().catch(() => '')).slice(0, 120));
+  };
   try {
-    const res = await fetch(canalUrl() + '?' + q, { method: 'PUT', body: foto || mensaje });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
+    try { await enviar(!!foto); }
+    catch (e) {
+      if (!foto) throw e;
+      log('No se pudo enviar la foto (' + e.message + '), reintento solo con texto');
+      await enviar(false);
+    }
     ntfyMsg('Último aviso enviado: ' + new Date().toLocaleTimeString());
+    if (urgente) log('Aviso enviado al móvil');
   } catch (e) { ntfyMsg('No se pudo enviar el aviso (' + e.message + ')', 'mal'); log('Error al enviar aviso: ' + e.message); }
+}
+
+// Agrupa los avisos de alarma: como mucho uno cada 30 s (el plan gratuito de ntfy limita los mensajes)
+const ESPACIO_AVISOS = 30000;
+let ultimoAviso = 0, avisosPendientes = 0, temporizadorAviso = null;
+function avisoAlarma(titulo, mensaje, foto) {
+  const falta = ultimoAviso + ESPACIO_AVISOS - Date.now();
+  if (falta <= 0) { ultimoAviso = Date.now(); return avisar(titulo, mensaje, foto, true); }
+  avisosPendientes++;
+  log(`Aviso agrupado (se enviará un resumen en ${Math.ceil(falta / 1000)} s)`);
+  if (!temporizadorAviso) temporizadorAviso = setTimeout(async () => {
+    temporizadorAviso = null;
+    const n = avisosPendientes; avisosPendientes = 0; ultimoAviso = Date.now();
+    const f = stream ? await captura([], false) : null;
+    avisar(`Sigue habiendo actividad (${n} ${n > 1 ? 'detecciones' : 'detección'} más)`, new Date().toLocaleString(), f, true);
+  }, falta);
 }
 
 let fuente = null, ultimoId = null;
