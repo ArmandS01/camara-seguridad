@@ -28,3 +28,9 @@ Los clips se graban con el sonido del micrófono (opción «Grabar también el a
 ## QR para conectar tu teléfono
 
 En la sección de avisos, «Mostrar QR para tu teléfono» muestra un código QR con el enlace del canal ntfy. Escanéalo con tu teléfono personal para suscribirte a los avisos y enviar órdenes.
+
+## Ver la cámara en directo
+
+En el teléfono-cámara, pulsa «QR para ver en directo» (activa «Permitir ver en directo desde otro teléfono») y escanéalo con tu teléfono personal. Se abre `ver.html`, que muestra el video y el audio en directo y tiene botones para armar, desarmar y controlar el flash.
+
+El video va directamente de un teléfono a otro (WebRTC); ntfy solo se usa para que los dos teléfonos se encuentren, en el canal `<canal>-directo`. Si la red no permite la conexión directa, el visor muestra una foto nueva cada 10 segundos.

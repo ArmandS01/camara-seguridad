@@ -104,13 +104,15 @@
   <div class="ajustes">
     <label>Enviar avisos con foto <input id="ntfyOn" type="checkbox"></label>
     <label>Control a distancia <input id="ctlOn" type="checkbox"></label>
+    <label>Permitir ver en directo desde otro teléfono <input id="visorOn" type="checkbox"></label>
     <label>Canal <input id="topic" type="text" autocomplete="off" spellcheck="false" style="flex:1;max-width:60%"></label>
     <label>PIN para órdenes (opcional) <input id="pin" type="text" inputmode="numeric" autocomplete="off" style="width:7em"></label>
     <label>Servidor <input id="server" type="url" value="https://ntfy.sh" style="flex:1;max-width:60%"></label>
     <div class="fila" style="margin:8px 0 4px">
       <button id="btnPrueba">Enviar prueba</button>
       <button id="btnNuevoCanal">Nuevo canal aleatorio</button>
-      <button id="btnQR">Mostrar QR para tu teléfono</button>
+      <button id="btnQR">QR de avisos</button>
+      <button id="btnQRVisor">QR para ver en directo</button>
     </div>
     <div id="qrCaja">
       <div id="qr"></div>
@@ -125,6 +127,7 @@
         <li>Activa «Enviar avisos con foto» y pulsa «Enviar prueba».</li>
         <li>Para controlar la cámara, activa «Control a distancia» y, desde la app ntfy, publica en el canal una de estas órdenes:
           <b>armar</b>, <b>desarmar</b>, <b>estado</b>, <b>foto</b>, <b>encender</b>, <b>apagar</b>, <b>flash</b> (siempre encendido), <b>sinflash</b>. Si pusiste PIN, añádelo detrás: <b>armar 1234</b>.</li>
+        <li>Para ver la cámara en directo, pulsa «QR para ver en directo» y escanéalo con tu teléfono personal. Se abre el visor, que también tiene botones para armar, desarmar y el flash.</li>
       </ol>
       Cualquiera que conozca el nombre del canal puede ver los avisos y enviar órdenes: usa un nombre largo y aleatorio y, mejor, un PIN.
     </details>
@@ -138,6 +141,7 @@
   <p class="nota">Consejo: conecta el teléfono al cargador, colócalo fijo y abre esta página por HTTPS (o como archivo local) para que el navegador permita usar la cámara. La pantalla se mantiene encendida mientras la cámara está activa (si el navegador lo admite). Todo se procesa en el propio teléfono: nada se envía a ningún servidor.</p>
 </main>
 <canvas id="cv"></canvas>
+<script src="rtc-comun.js"></script>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -167,7 +171,7 @@ setInterval(() => { $('reloj').textContent = new Date().toLocaleString(); }, 100
 
 async function encender() {
   try {
-    apagar();
+    apagar(true);
     const vid = { facingMode: $('selCamara').value, width: { ideal: 1280 }, height: { ideal: 720 } };
     const aud = { echoCancellation: false, noiseSuppression: false, autoGainControl: true };
     if ($('audio').checked) {
@@ -184,6 +188,7 @@ async function encender() {
     estado('Vigilando (desarmada)');
     log('Cámara encendida' + (stream.getAudioTracks().length ? ' con micrófono' : ' sin audio'));
     flashOn = false; infoFlash();
+    if (typeof actualizarVisores === 'function') actualizarVisores();
     pedirWakeLock();
     requestAnimationFrame(analizar);
   } catch (e) {
@@ -191,8 +196,9 @@ async function encender() {
     alert('No se pudo acceder a la cámara. Revisa los permisos y que la página se abra por HTTPS.');
   }
 }
-function apagar() {
+function apagar(reinicio) {
   if (stream) stream.getTracks().forEach(t => t.stop());
+  if (!reinicio && typeof cerrarVisores === 'function') cerrarVisores();
   stream = null; prev = null; flashOn = false; desarmar(true);
   if (typeof infoFlash === 'function') { infoFlash(); actualizarLuz(1); }
   $('btnCamara').textContent = 'Encender cámara';
@@ -413,7 +419,7 @@ function captura(cajas = [], guardar = true) {
 }
 
 // ---- ntfy: avisos al móvil y control a distancia ----
-const cfgIds = ['ntfyOn', 'ctlOn', 'topic', 'pin', 'server', 'flash', 'nocturno', 'audio'];
+const cfgIds = ['ntfyOn', 'ctlOn', 'visorOn', 'topic', 'pin', 'server', 'flash', 'nocturno', 'audio'];
 function guardarCfg() {
   try { localStorage.setItem('camara-ntfy', JSON.stringify(Object.fromEntries(cfgIds.map(i => [i, v($(i))])))); } catch {}
 }
@@ -461,6 +467,83 @@ function avisoAlarma(titulo, mensaje, foto) {
     const f = stream ? await captura([], false) : null;
     avisar(`Sigue habiendo actividad (${n} ${n > 1 ? 'detecciones' : 'detección'} más)`, new Date().toLocaleString(), f, true);
   }, falta);
+}
+
+// ---- Visor en directo: el otro teléfono se conecta por WebRTC; ntfy hace de punto de encuentro ----
+const visores = new Map();
+let fuenteRtc = null, ultimaFotoVisor = 0;
+function rtcUrl() { return canalUrl() + '-directo'; }
+function visorUrl() {
+  const u = new URL('ver.html', location.href);
+  u.search = '';
+  u.hash = '';
+  u.searchParams.set('c', $('topic').value.trim());
+  if (servidor() !== 'https://ntfy.sh') u.searchParams.set('s', servidor());
+  return u.href;
+}
+function escucharRtc() {
+  if (fuenteRtc) { fuenteRtc.close(); fuenteRtc = null; }
+  if (!$('visorOn').checked || !$('topic').value.trim()) return;
+  fuenteRtc = new EventSource(rtcUrl() + '/sse');
+  fuenteRtc.onmessage = async e => {
+    let m, d;
+    try { m = JSON.parse(e.data); } catch { return; }
+    if (m.event !== 'message') return;
+    try { d = JSON.parse(await textoMensaje(m)); } catch { return; }
+    if (!d || !d.id || (d.t !== 'offer' && d.t !== 'foto?')) return;
+    const responder = obj => publicarNtfy(rtcUrl(), { id: d.id, ...obj }).catch(err => log('Error del visor: ' + err.message));
+    if ($('pin').value.trim() && d.pin !== $('pin').value.trim()) {
+      log('Visor rechazado: PIN incorrecto');
+      return responder({ t: 'error', msg: 'PIN incorrecto' });
+    }
+    if (d.t === 'offer') atenderVisor(d, responder);
+    else fotoVisor(d, responder);
+  };
+}
+async function atenderVisor(d, responder) {
+  try {
+    if (!stream) { await encender(); if (!stream) return responder({ t: 'error', msg: 'La cámara no se pudo encender' }); }
+    if (visores.size >= 3) return responder({ t: 'error', msg: 'Ya hay 3 teléfonos viendo la cámara' });
+    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    visores.set(d.id, pc);
+    for (const t of stream.getTracks()) pc.addTrack(t, stream);
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'connected') log(`Visor en directo conectado (${visores.size} viendo)`);
+      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+        pc.close(); if (visores.delete(d.id)) log('Visor en directo desconectado');
+      }
+    };
+    await pc.setRemoteDescription({ type: 'offer', sdp: await desempaquetar(d.sdp) });
+    await pc.setLocalDescription(await pc.createAnswer());
+    await esperarICE(pc);
+    await responder({ t: 'answer', sdp: await empaquetar(pc.localDescription.sdp), estado: nombreEstado() });
+    log('Petición de visor en directo atendida');
+  } catch (e) {
+    log('Error al conectar el visor: ' + e.message);
+    responder({ t: 'error', msg: 'La cámara no pudo iniciar el directo' });
+  }
+}
+// Modo de respaldo cuando no hay conexión directa: una foto cada pocos segundos
+async function fotoVisor(d, responder) {
+  if (Date.now() - ultimaFotoVisor < 4000) return;
+  ultimaFotoVisor = Date.now();
+  if (!stream) return responder({ t: 'error', msg: 'La cámara está apagada' });
+  const f = await captura([], false);
+  publicarNtfy(rtcUrl(), { t: 'foto', id: d.id, estado: nombreEstado() }, f).catch(e => log('Error al enviar foto al visor: ' + e.message));
+}
+// Al reiniciar la cámara (cambio de cámara o de audio) se cambian las pistas sin cortar a los visores
+function actualizarVisores() {
+  for (const pc of visores.values())
+    for (const sender of pc.getSenders()) {
+      const kind = sender.track?.kind;
+      const nueva = kind && stream.getTracks().find(t => t.kind === kind);
+      if (nueva) sender.replaceTrack(nueva).catch(() => {});
+    }
+}
+function cerrarVisores() {
+  for (const pc of visores.values()) pc.close();
+  if (visores.size) log('Visores en directo cerrados');
+  visores.clear();
 }
 
 let fuente = null, ultimoId = null;
@@ -518,13 +601,17 @@ async function orden(txt) {
   try { c = JSON.parse(localStorage.getItem('camara-ntfy')) || {}; } catch {}
   for (const i of cfgIds) if (i in c) { if ($(i).type === 'checkbox') $(i).checked = c[i]; else $(i).value = c[i]; }
   if (!$('topic').value) $('topic').value = canalAleatorio();
-  const pintar = () => { $('lnkCanal').href = canalUrl(); $('lnkCanal').textContent = canalUrl(); if ($('qrCaja').classList.contains('on')) dibujarQR(); };
+  let qrModo = null;
+  const pintar = () => { $('lnkCanal').href = canalUrl(); $('lnkCanal').textContent = canalUrl(); if (qrModo) dibujarQR(); };
   // QR con el enlace del canal: el teléfono personal lo escanea y se suscribe en la app ntfy (o en la web)
   let qrLib = null;
   async function dibujarQR() {
-    const url = canalUrl();
-    $('qrTexto').textContent = 'Escanéalo con tu teléfono personal para abrir el canal ' + url
-      + ' en la app ntfy (o en la web) y suscribirte. Desde ahí también puedes enviar órdenes.';
+    const url = qrModo === 'visor' ? visorUrl() : canalUrl();
+    $('qrTexto').textContent = qrModo === 'visor'
+      ? 'Escanéalo con tu teléfono personal para ver esta cámara en directo: ' + url
+        + ($('pin').value.trim() ? ' (te pedirá el PIN)' : '')
+      : 'Escanéalo con tu teléfono personal para abrir el canal ' + url
+        + ' en la app ntfy (o en la web) y suscribirte. Desde ahí también puedes enviar órdenes.';
     try {
       qrLib = qrLib || cargarScript('https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js');
       await qrLib;
@@ -535,19 +622,26 @@ async function orden(txt) {
       $('qr').textContent = 'No se pudo generar el QR (sin conexión). Escribe el canal a mano en la app.';
     }
   }
-  $('btnQR').onclick = () => {
-    const on = $('qrCaja').classList.toggle('on');
-    $('btnQR').textContent = on ? 'Ocultar QR' : 'Mostrar QR para tu teléfono';
-    if (on) { if (!$('ntfyOn').checked) { $('ntfyOn').checked = true; guardarCfg(); } dibujarQR(); }
+  const mostrarQR = modo => {
+    qrModo = qrModo === modo ? null : modo;
+    $('qrCaja').classList.toggle('on', !!qrModo);
+    $('btnQR').textContent = qrModo === 'avisos' ? 'Ocultar QR' : 'QR de avisos';
+    $('btnQRVisor').textContent = qrModo === 'visor' ? 'Ocultar QR' : 'QR para ver en directo';
+    if (modo === 'avisos' && qrModo && !$('ntfyOn').checked) { $('ntfyOn').checked = true; guardarCfg(); }
+    if (modo === 'visor' && qrModo && !$('visorOn').checked) { $('visorOn').checked = true; guardarCfg(); escucharRtc(); }
+    if (qrModo) dibujarQR();
   };
+  $('btnQR').onclick = () => mostrarQR('avisos');
+  $('btnQRVisor').onclick = () => mostrarQR('visor');
   pintar(); guardarCfg();
-  for (const i of cfgIds) $(i).addEventListener('change', () => { pintar(); guardarCfg(); if (['ctlOn', 'topic', 'server'].includes(i)) escuchar(); });
-  $('btnNuevoCanal').onclick = () => { $('topic').value = canalAleatorio(); pintar(); guardarCfg(); escuchar(); ntfyMsg('Canal nuevo: suscríbete a él en la app ntfy'); };
+  for (const i of cfgIds) $(i).addEventListener('change', () => { pintar(); guardarCfg(); if (['ctlOn', 'topic', 'server'].includes(i)) escuchar(); if (['visorOn', 'topic', 'server'].includes(i)) escucharRtc(); });
+  $('btnNuevoCanal').onclick = () => { $('topic').value = canalAleatorio(); pintar(); guardarCfg(); escuchar(); escucharRtc(); ntfyMsg('Canal nuevo: suscríbete a él en la app ntfy'); };
   $('btnPrueba').onclick = async () => {
     if (!$('ntfyOn').checked) { $('ntfyOn').checked = true; guardarCfg(); }
     await avisar('Prueba de la cámara', 'Si ves esto, los avisos funcionan', stream ? await captura([], false) : null);
   };
   escuchar();
+  escucharRtc();
 }
 
 function grabarClip() {
