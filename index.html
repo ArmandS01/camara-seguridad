@@ -69,6 +69,13 @@
     <label>Sonar alarma <input id="sonido" type="checkbox"></label>
     <label>Vibrar <input id="vibrar" type="checkbox" checked></label>
     <label>Grabar video al detectar <input id="grabar" type="checkbox" checked></label>
+    <label>Qué dispara la alarma
+      <select id="modo">
+        <option value="personas">Solo personas (IA, ignora mascotas)</option>
+        <option value="todo">Cualquier movimiento</option>
+      </select></label>
+    <label>Confianza mínima IA (%) <input id="conf" type="range" min="30" max="90" value="55"><span id="confVal">55</span></label>
+    <div class="nota" id="iaEstado">IA sin cargar</div>
   </div>
 
   <h2>Eventos detectados <button id="btnBorrar" style="font-size:12px;padding:4px 8px;margin-left:8px">Borrar</button></h2>
@@ -97,7 +104,7 @@ function log(msg) {
 function estado(txt, cls = '') { const e = $('estado'); e.textContent = txt; e.className = cls; }
 
 // Sliders
-for (const id of ['sens', 'dur', 'espera']) {
+for (const id of ['sens', 'dur', 'espera', 'conf']) {
   const upd = () => { $(id + 'Val').textContent = $(id).value; if (id === 'sens') marcarUmbral(); };
   $(id).addEventListener('input', upd); upd();
 }
@@ -180,7 +187,10 @@ function analizar() {
       const cambioGlobal = brilloTotal / gris.length;
       $('barra').style.width = Math.min(frac / 0.25 * 100, 100) + '%';
       // Ignora cambios globales bruscos (ej. se encendió una luz o autoexposición) si casi toda la imagen cambió
-      if (armada && frac > umbral() && frac < 0.9 && Date.now() - ultimoEvento > COOLDOWN) evento(frac);
+      if (armada && frac > umbral() && frac < 0.9 && Date.now() - ultimoEvento > COOLDOWN) {
+        if ($('modo').value === 'personas' && !iaFallo) verificarIA(frac);
+        else evento(frac);
+      }
       void cambioGlobal;
     }
     prev = gris;
@@ -188,7 +198,58 @@ function analizar() {
   setTimeout(() => requestAnimationFrame(analizar), 150); // ~6 análisis/s
 }
 
-function evento(frac) {
+// ---- IA: reconocimiento de personas y animales (TensorFlow.js + COCO-SSD) ----
+let modelo = null, cargandoModelo = null, iaFallo = false, analizandoIA = false, ultimoIA = 0, ultimoIgnorado = 0;
+const ANIMALES = { cat: 'gato', dog: 'perro', bird: 'pájaro', horse: 'caballo', sheep: 'oveja', cow: 'vaca', bear: 'oso' };
+function cargarScript(src) {
+  return new Promise((ok, mal) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = ok; s.onerror = () => mal(new Error('no se pudo descargar ' + src));
+    document.head.append(s);
+  });
+}
+function cargarModelo() {
+  if (!cargandoModelo) {
+    $('iaEstado').textContent = 'Cargando IA… (solo la primera vez tarda un poco)';
+    cargandoModelo = (async () => {
+      await cargarScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js');
+      await cargarScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
+      modelo = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
+      iaFallo = false;
+      $('iaEstado').textContent = 'IA lista: solo las personas disparan la alarma';
+      log('IA cargada');
+    })().catch(e => {
+      cargandoModelo = null; iaFallo = true;
+      $('iaEstado').textContent = 'No se pudo cargar la IA: se usa detección de movimiento normal';
+      log('Error al cargar la IA (' + e.message + '). Se usará cualquier movimiento.');
+    });
+  }
+  return cargandoModelo;
+}
+$('modo').onchange = () => { if ($('modo').value === 'personas') { iaFallo = false; cargarModelo(); } else $('iaEstado').textContent = 'IA desactivada'; };
+cargarModelo();
+
+async function verificarIA(frac) {
+  if (analizandoIA || Date.now() - ultimoIA < 600) return;
+  if (!modelo) return evento(frac); // mientras la IA carga, cualquier movimiento cuenta
+  analizandoIA = true; ultimoIA = Date.now();
+  try {
+    const det = await modelo.detect(video, 10, 0.3);
+    const personas = det.filter(d => d.class === 'person' && d.score * 100 >= +$('conf').value);
+    if (personas.length) {
+      log(`Persona detectada (${Math.round(Math.max(...personas.map(d => d.score)) * 100)}% de confianza)`);
+      evento(frac, personas);
+    } else if (Date.now() - ultimoIgnorado > 5000) {
+      ultimoIgnorado = Date.now();
+      const an = [...new Set(det.filter(d => ANIMALES[d.class]).map(d => ANIMALES[d.class]))];
+      log(an.length ? `Ignorado: ${an.join(', ')}` : 'Movimiento sin personas, ignorado');
+    }
+  } catch (e) {
+    log('Error de la IA: ' + e.message); evento(frac);
+  } finally { analizandoIA = false; }
+}
+
+function evento(frac, cajas = []) {
   ultimoEvento = Date.now();
   const pct = (frac * 100).toFixed(1);
   log(`¡Movimiento detectado! (${pct}% de la imagen)`);
@@ -196,7 +257,7 @@ function evento(frac) {
   setTimeout(() => { if (armada) estado('ARMADA', 'armada'); }, 2500);
   if ($('vibrar').checked && navigator.vibrate) navigator.vibrate([300, 100, 300]);
   if ($('sonido').checked) pitido();
-  captura();
+  captura(cajas);
   if ($('grabar').checked && !grabando) grabarClip();
 }
 
@@ -205,11 +266,13 @@ function nombre(ext) {
   return `evento_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext}`;
 }
 
-function captura() {
+function captura(cajas = []) {
   const c = document.createElement('canvas');
   c.width = video.videoWidth; c.height = video.videoHeight;
   const g = c.getContext('2d');
   g.drawImage(video, 0, 0);
+  g.lineWidth = Math.max(3, c.width / 250); g.strokeStyle = '#ef4444';
+  for (const d of cajas) g.strokeRect(...d.bbox);
   g.font = `${Math.round(c.height / 25)}px monospace`; g.fillStyle = '#fff'; g.shadowColor = '#000'; g.shadowBlur = 4;
   g.fillText(new Date().toLocaleString(), 12, c.height / 20 + 6);
   c.toBlob(b => agregarGaleria(b, nombre('jpg'), 'img'), 'image/jpeg', 0.85);
