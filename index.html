@@ -107,6 +107,7 @@
     <label>Permitir ver en directo desde otro teléfono <input id="visorOn" type="checkbox"></label>
     <label>Canal <input id="topic" type="text" autocomplete="off" spellcheck="false" style="flex:1;max-width:60%"></label>
     <label>PIN para órdenes (opcional) <input id="pin" type="text" inputmode="numeric" autocomplete="off" style="width:7em"></label>
+    <label>Minutos mínimos entre avisos <input id="espacioAvisos" type="range" min="0.5" max="10" step="0.5" value="1"><span id="espacioAvisosVal">1</span></label>
     <label>Servidor <input id="server" type="url" value="https://ntfy.sh" style="flex:1;max-width:60%"></label>
     <div class="fila" style="margin:8px 0 4px">
       <button id="btnPrueba">Enviar prueba</button>
@@ -160,7 +161,7 @@ function log(msg) {
 function estado(txt, cls = '') { const e = $('estado'); e.textContent = txt; e.className = cls; }
 
 // Sliders
-for (const id of ['sens', 'dur', 'espera', 'conf']) {
+for (const id of ['sens', 'dur', 'espera', 'conf', 'espacioAvisos']) {
   const upd = () => { $(id + 'Val').textContent = $(id).value; if (id === 'sens') marcarUmbral(); };
   $(id).addEventListener('input', upd); upd();
 }
@@ -419,7 +420,7 @@ function captura(cajas = [], guardar = true) {
 }
 
 // ---- ntfy: avisos al móvil y control a distancia ----
-const cfgIds = ['ntfyOn', 'ctlOn', 'visorOn', 'topic', 'pin', 'server', 'flash', 'nocturno', 'audio'];
+const cfgIds = ['espacioAvisos', 'ntfyOn', 'ctlOn', 'visorOn', 'topic', 'pin', 'server', 'flash', 'nocturno', 'audio'];
 function guardarCfg() {
   try { localStorage.setItem('camara-ntfy', JSON.stringify(Object.fromEntries(cfgIds.map(i => [i, v($(i))])))); } catch {}
 }
@@ -450,14 +451,28 @@ async function avisar(titulo, mensaje, foto, urgente) {
     }
     ntfyMsg('Último aviso enviado: ' + new Date().toLocaleTimeString());
     if (urgente) log('Aviso enviado al móvil');
-  } catch (e) { ntfyMsg('No se pudo enviar el aviso (' + e.message + ')', 'mal'); log('Error al enviar aviso: ' + e.message); }
+  } catch (e) {
+    // ntfy.sh no permite leer sus respuestas de error desde la página: un límite alcanzado se ve como «Failed to fetch»
+    let motivo = e.message;
+    if (e instanceof TypeError) {
+      if (navigator.onLine === false) motivo = 'el teléfono no tiene internet';
+      else {
+        // ¿Se llega al servidor? Si sí, ntfy rechazó el mensaje (límite o bloqueo); si no, la red no deja pasar
+        const llega = await fetch(servidor() + '/v1/health', { cache: 'no-store' }).then(r => r.ok, () => false);
+        motivo = llega
+          ? 'ntfy rechazó el mensaje: probablemente se alcanzó el límite diario de mensajes gratuitos de ntfy.sh desde esta conexión (se reinicia cada día)'
+          : 'no se puede conectar con ' + servidor() + ' desde esta red (wifi o datos sin internet, o la red bloquea ntfy)';
+      }
+    }
+    ntfyMsg('No se pudo enviar el aviso: ' + motivo, 'mal'); log('Error al enviar aviso: ' + motivo);
+  }
 }
 
-// Agrupa los avisos de alarma: como mucho uno cada 30 s (el plan gratuito de ntfy limita los mensajes)
-const ESPACIO_AVISOS = 30000;
+// Agrupa los avisos de alarma: como mucho uno cada X minutos (ajustable) (el plan gratuito de ntfy limita los mensajes)
+const espacioAvisos = () => +$('espacioAvisos').value * 60000;
 let ultimoAviso = 0, avisosPendientes = 0, temporizadorAviso = null;
 function avisoAlarma(titulo, mensaje, foto) {
-  const falta = ultimoAviso + ESPACIO_AVISOS - Date.now();
+  const falta = ultimoAviso + espacioAvisos() - Date.now();
   if (falta <= 0) { ultimoAviso = Date.now(); return avisar(titulo, mensaje, foto, true); }
   avisosPendientes++;
   log(`Aviso agrupado (se enviará un resumen en ${Math.ceil(falta / 1000)} s)`);
