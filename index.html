@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cámara de seguridad</title>
+<style>
+  :root { --bg:#0e1116; --panel:#171b22; --line:#2a303a; --text:#e6e8eb; --muted:#8b93a1; --accent:#3b82f6; --alert:#ef4444; --ok:#22c55e; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; justify-content:space-between; padding:12px 16px; border-bottom:1px solid var(--line); }
+  h1 { font-size:17px; margin:0; font-weight:600; }
+  #estado { font-size:13px; padding:4px 10px; border-radius:999px; background:var(--panel); color:var(--muted); }
+  #estado.armada { color:var(--ok); }
+  #estado.alerta { color:#fff; background:var(--alert); }
+  main { max-width:760px; margin:0 auto; padding:12px; }
+  .visor { position:relative; background:#000; border-radius:12px; overflow:hidden; aspect-ratio:4/3; }
+  video { width:100%; height:100%; object-fit:cover; display:block; }
+  #reloj { position:absolute; left:10px; top:8px; font:600 13px ui-monospace,monospace; text-shadow:0 1px 3px #000; }
+  #rec { position:absolute; right:10px; top:8px; font:600 13px system-ui; color:var(--alert); display:none; }
+  #rec.on { display:block; }
+  #medidor { height:6px; background:var(--line); border-radius:3px; margin:10px 0 2px; overflow:hidden; position:relative; }
+  #barra { height:100%; width:0; background:var(--accent); transition:width .1s; }
+  #umbralMarca { position:absolute; top:0; bottom:0; width:2px; background:var(--alert); }
+  .fila { display:flex; gap:8px; flex-wrap:wrap; margin:12px 0; }
+  button, select { font:inherit; font-size:15px; padding:10px 14px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--text); }
+  button.prim { background:var(--accent); border-color:var(--accent); color:#fff; flex:1; }
+  button.peligro { background:var(--alert); border-color:var(--alert); }
+  .ajustes { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; }
+  .ajustes label { display:flex; justify-content:space-between; align-items:center; gap:12px; font-size:14px; padding:6px 0; }
+  .ajustes input[type=range] { flex:1; max-width:55%; }
+  h2 { font-size:15px; margin:18px 0 8px; }
+  #galeria { display:grid; grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); gap:8px; }
+  .item { background:var(--panel); border:1px solid var(--line); border-radius:8px; overflow:hidden; font-size:11px; color:var(--muted); }
+  .item img, .item video { width:100%; display:block; aspect-ratio:4/3; object-fit:cover; }
+  .item a { display:block; padding:4px 6px; color:var(--accent); text-decoration:none; }
+  #log { font:12px ui-monospace,monospace; color:var(--muted); max-height:160px; overflow:auto; background:var(--panel); border-radius:8px; padding:8px; white-space:pre-wrap; }
+  .nota { font-size:12px; color:var(--muted); }
+  canvas { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📷 Cámara de seguridad</h1>
+  <span id="estado">Apagada</span>
+</header>
+<main>
+  <div class="visor">
+    <video id="video" playsinline muted autoplay></video>
+    <div id="reloj"></div>
+    <div id="rec">● REC</div>
+  </div>
+  <div id="medidor"><div id="barra"></div><div id="umbralMarca"></div></div>
+  <div class="nota">Nivel de movimiento (la línea roja es el umbral de alarma)</div>
+
+  <div class="fila">
+    <button id="btnCamara" class="prim">Encender cámara</button>
+    <button id="btnArmar" disabled>Armar</button>
+    <select id="selCamara">
+      <option value="environment">Cámara trasera</option>
+      <option value="user">Cámara frontal</option>
+    </select>
+  </div>
+
+  <div class="ajustes">
+    <label>Sensibilidad <input id="sens" type="range" min="1" max="100" value="60"><span id="sensVal">60</span></label>
+    <label>Duración del clip (s) <input id="dur" type="range" min="3" max="60" value="10"><span id="durVal">10</span></label>
+    <label>Espera para armar (s) <input id="espera" type="range" min="0" max="60" value="10"><span id="esperaVal">10</span></label>
+    <label>Sonar alarma <input id="sonido" type="checkbox"></label>
+    <label>Vibrar <input id="vibrar" type="checkbox" checked></label>
+    <label>Grabar video al detectar <input id="grabar" type="checkbox" checked></label>
+  </div>
+
+  <h2>Eventos detectados <button id="btnBorrar" style="font-size:12px;padding:4px 8px;margin-left:8px">Borrar</button></h2>
+  <div id="galeria"></div>
+
+  <h2>Registro</h2>
+  <div id="log"></div>
+  <p class="nota">Consejo: conecta el teléfono al cargador, colócalo fijo y abre esta página por HTTPS (o como archivo local) para que el navegador permita usar la cámara. La pantalla se mantiene encendida mientras la cámara está activa (si el navegador lo admite). Todo se procesa en el propio teléfono: nada se envía a ningún servidor.</p>
+</main>
+<canvas id="cv"></canvas>
+
+<script>
+const $ = id => document.getElementById(id);
+const video = $('video'), cv = $('cv'), ctx = cv.getContext('2d', { willReadFrequently: true });
+const W = 64, H = 48;               // resolución reducida para analizar movimiento
+cv.width = W; cv.height = H;
+
+let stream = null, armada = false, armando = null, prev = null, wakeLock = null;
+let grabando = false, ultimoEvento = 0, audioCtx = null;
+const COOLDOWN = 4000;              // ms mínimos entre eventos
+
+function log(msg) {
+  const t = new Date().toLocaleTimeString();
+  $('log').textContent = `[${t}] ${msg}\n` + $('log').textContent;
+}
+function estado(txt, cls = '') { const e = $('estado'); e.textContent = txt; e.className = cls; }
+
+// Sliders
+for (const id of ['sens', 'dur', 'espera']) {
+  const upd = () => { $(id + 'Val').textContent = $(id).value; if (id === 'sens') marcarUmbral(); };
+  $(id).addEventListener('input', upd); upd();
+}
+function umbral() { return (101 - $('sens').value) / 100 * 0.25; } // fracción de píxeles cambiados
+function marcarUmbral() { $('umbralMarca').style.left = Math.min(umbral() / 0.25 * 100, 100) + '%'; }
+
+setInterval(() => { $('reloj').textContent = new Date().toLocaleString(); }, 1000);
+
+async function encender() {
+  try {
+    apagar();
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: $('selCamara').value, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    });
+    video.srcObject = stream;
+    await video.play();
+    $('btnCamara').textContent = 'Apagar cámara';
+    $('btnArmar').disabled = false;
+    estado('Vigilando (desarmada)');
+    log('Cámara encendida');
+    pedirWakeLock();
+    requestAnimationFrame(analizar);
+  } catch (e) {
+    log('Error al abrir la cámara: ' + e.message);
+    alert('No se pudo acceder a la cámara. Revisa los permisos y que la página se abra por HTTPS.');
+  }
+}
+function apagar() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; prev = null; desarmar(true);
+  $('btnCamara').textContent = 'Encender cámara';
+  $('btnArmar').disabled = true;
+  estado('Apagada');
+  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+}
+async function pedirWakeLock() {
+  try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (stream && document.visibilityState === 'visible') pedirWakeLock(); });
+
+$('btnCamara').onclick = () => stream ? (apagar(), log('Cámara apagada')) : encender();
+$('selCamara').onchange = () => { if (stream) encender(); };
+
+$('btnArmar').onclick = () => {
+  if (armada || armando) return desarmar();
+  initAudio();
+  let s = +$('espera').value;
+  $('btnArmar').textContent = 'Cancelar';
+  const tick = () => {
+    if (s <= 0) { armando = null; armada = true; estado('ARMADA', 'armada'); $('btnArmar').textContent = 'Desarmar'; $('btnArmar').classList.add('peligro'); log('Sistema armado'); return; }
+    estado(`Armando en ${s}s…`); s--; armando = setTimeout(tick, 1000);
+  };
+  tick();
+};
+function desarmar(silencioso) {
+  clearTimeout(armando); armando = null;
+  if (armada && !silencioso) log('Sistema desarmado');
+  armada = false;
+  $('btnArmar').textContent = 'Armar'; $('btnArmar').classList.remove('peligro');
+  if (stream) estado('Vigilando (desarmada)');
+}
+
+// Detección de movimiento por diferencia de cuadros
+function analizar() {
+  if (!stream) return;
+  if (video.readyState >= 2) {
+    ctx.drawImage(video, 0, 0, W, H);
+    const data = ctx.getImageData(0, 0, W, H).data;
+    const gris = new Uint8Array(W * H);
+    for (let i = 0, j = 0; i < data.length; i += 4, j++)
+      gris[j] = (data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114) | 0;
+    if (prev) {
+      let cambiados = 0, brilloTotal = 0;
+      for (let k = 0; k < gris.length; k++) {
+        brilloTotal += Math.abs(gris[k] - prev[k]);
+        if (Math.abs(gris[k] - prev[k]) > 25) cambiados++;
+      }
+      const frac = cambiados / gris.length;
+      const cambioGlobal = brilloTotal / gris.length;
+      $('barra').style.width = Math.min(frac / 0.25 * 100, 100) + '%';
+      // Ignora cambios globales bruscos (ej. se encendió una luz o autoexposición) si casi toda la imagen cambió
+      if (armada && frac > umbral() && frac < 0.9 && Date.now() - ultimoEvento > COOLDOWN) evento(frac);
+      void cambioGlobal;
+    }
+    prev = gris;
+  }
+  setTimeout(() => requestAnimationFrame(analizar), 150); // ~6 análisis/s
+}
+
+function evento(frac) {
+  ultimoEvento = Date.now();
+  const pct = (frac * 100).toFixed(1);
+  log(`¡Movimiento detectado! (${pct}% de la imagen)`);
+  estado('¡MOVIMIENTO!', 'alerta');
+  setTimeout(() => { if (armada) estado('ARMADA', 'armada'); }, 2500);
+  if ($('vibrar').checked && navigator.vibrate) navigator.vibrate([300, 100, 300]);
+  if ($('sonido').checked) pitido();
+  captura();
+  if ($('grabar').checked && !grabando) grabarClip();
+}
+
+function nombre(ext) {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return `evento_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext}`;
+}
+
+function captura() {
+  const c = document.createElement('canvas');
+  c.width = video.videoWidth; c.height = video.videoHeight;
+  const g = c.getContext('2d');
+  g.drawImage(video, 0, 0);
+  g.font = `${Math.round(c.height / 25)}px monospace`; g.fillStyle = '#fff'; g.shadowColor = '#000'; g.shadowBlur = 4;
+  g.fillText(new Date().toLocaleString(), 12, c.height / 20 + 6);
+  c.toBlob(b => agregarGaleria(b, nombre('jpg'), 'img'), 'image/jpeg', 0.85);
+}
+
+function grabarClip() {
+  if (!window.MediaRecorder) return log('Este navegador no permite grabar video');
+  const tipos = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+  const mime = tipos.find(t => MediaRecorder.isTypeSupported(t)) || '';
+  const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+  const trozos = [];
+  rec.ondataavailable = e => e.data.size && trozos.push(e.data);
+  rec.onstop = () => {
+    grabando = false; $('rec').classList.remove('on');
+    const ext = (rec.mimeType || mime).includes('mp4') ? 'mp4' : 'webm';
+    agregarGaleria(new Blob(trozos, { type: rec.mimeType || mime }), nombre(ext), 'video');
+    log('Clip guardado');
+  };
+  rec.start();
+  grabando = true; $('rec').classList.add('on');
+  setTimeout(() => rec.state !== 'inactive' && rec.stop(), $('dur').value * 1000);
+}
+
+function agregarGaleria(blob, archivo, tipo) {
+  const url = URL.createObjectURL(blob);
+  const div = document.createElement('div'); div.className = 'item';
+  const media = document.createElement(tipo);
+  media.src = url; if (tipo === 'video') { media.controls = true; media.playsInline = true; }
+  const a = document.createElement('a'); a.href = url; a.download = archivo; a.textContent = '⬇ ' + archivo.replace('evento_', '');
+  div.append(media, a);
+  $('galeria').prepend(div);
+}
+$('btnBorrar').onclick = () => { $('galeria').innerHTML = ''; log('Galería borrada'); };
+
+function initAudio() { if (!audioCtx) try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch {} }
+function pitido() {
+  if (!audioCtx) return;
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = 'square'; o.frequency.value = 880; g.gain.value = 0.2;
+  o.connect(g).connect(audioCtx.destination);
+  o.start(); o.stop(audioCtx.currentTime + 1.2);
+}
+</script>
+</body>
+</html>
