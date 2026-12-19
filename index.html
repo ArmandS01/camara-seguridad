@@ -72,6 +72,7 @@
     <label>Sonar alarma <input id="sonido" type="checkbox"></label>
     <label>Vibrar <input id="vibrar" type="checkbox" checked></label>
     <label>Grabar video al detectar <input id="grabar" type="checkbox" checked></label>
+    <label>Grabar también el audio <input id="audio" type="checkbox" checked></label>
     <label>Qué dispara la alarma
       <select id="modo">
         <option value="personas">Solo personas (IA, ignora mascotas)</option>
@@ -157,16 +158,21 @@ setInterval(() => { $('reloj').textContent = new Date().toLocaleString(); }, 100
 async function encender() {
   try {
     apagar();
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: $('selCamara').value, width: { ideal: 1280 }, height: { ideal: 720 } },
-      audio: false
-    });
+    const vid = { facingMode: $('selCamara').value, width: { ideal: 1280 }, height: { ideal: 720 } };
+    const aud = { echoCancellation: false, noiseSuppression: false, autoGainControl: true };
+    if ($('audio').checked) {
+      try { stream = await navigator.mediaDevices.getUserMedia({ video: vid, audio: aud }); }
+      catch (e) {
+        log('No se pudo usar el micrófono (' + e.message + '): se graba sin audio');
+        stream = await navigator.mediaDevices.getUserMedia({ video: vid, audio: false });
+      }
+    } else stream = await navigator.mediaDevices.getUserMedia({ video: vid, audio: false });
     video.srcObject = stream;
     await video.play();
     $('btnCamara').textContent = 'Apagar cámara';
     $('btnArmar').disabled = false;
     estado('Vigilando (desarmada)');
-    log('Cámara encendida');
+    log('Cámara encendida' + (stream.getAudioTracks().length ? ' con micrófono' : ' sin audio'));
     flashOn = false; infoFlash();
     pedirWakeLock();
     requestAnimationFrame(analizar);
@@ -190,7 +196,15 @@ async function pedirWakeLock() {
 document.addEventListener('visibilitychange', () => { if (stream && document.visibilityState === 'visible') pedirWakeLock(); });
 
 $('btnCamara').onclick = () => stream ? (apagar(), log('Cámara apagada')) : encender();
-$('selCamara').onchange = () => { if (stream) encender(); };
+// Reinicia la cámara (p. ej. al cambiar de cámara o activar el audio) manteniendo la alarma armada
+async function reiniciar() {
+  if (!stream) return;
+  const estabaArmada = armada || !!armando;
+  await encender();
+  if (estabaArmada && stream) armar(0);
+}
+$('selCamara').onchange = reiniciar;
+$('audio').onchange = reiniciar;
 
 $('btnArmar').onclick = () => {
   if (armada || armando) return desarmar();
@@ -389,7 +403,7 @@ function captura(cajas = [], guardar = true) {
 }
 
 // ---- ntfy: avisos al móvil y control a distancia ----
-const cfgIds = ['ntfyOn', 'ctlOn', 'topic', 'pin', 'server', 'flash', 'nocturno'];
+const cfgIds = ['ntfyOn', 'ctlOn', 'topic', 'pin', 'server', 'flash', 'nocturno', 'audio'];
 function guardarCfg() {
   try { localStorage.setItem('camara-ntfy', JSON.stringify(Object.fromEntries(cfgIds.map(i => [i, v($(i))])))); } catch {}
 }
@@ -481,7 +495,7 @@ async function orden(txt) {
 
 function grabarClip() {
   if (!window.MediaRecorder) return log('Este navegador no permite grabar video');
-  const tipos = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+  const tipos = ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
   const mime = tipos.find(t => MediaRecorder.isTypeSupported(t)) || '';
   const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
   const trozos = [];

@@ -20,3 +20,7 @@ Cualquiera que conozca el nombre del canal puede leerlo y escribir en él: usa u
 
 - **Flash:** apagado, automático si está oscuro (mientras está armada), solo al detectar movimiento, o siempre encendido. Funciona en navegadores y cámaras que permiten controlar la linterna (p. ej. Chrome en Android con la cámara trasera). También se controla a distancia con las órdenes `flash` y `sinflash`.
 - **Mejorar imagen con poca luz:** amplifica el brillo para detectar movimiento, para la IA y en las fotos, y reduce el ruido promediando píxeles.
+
+## Audio
+
+Los clips se graban con el sonido del micrófono (opción «Grabar también el audio», activada por defecto). Si el navegador no da permiso al micrófono, se graba solo el video.
