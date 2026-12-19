@@ -21,6 +21,11 @@
   #rec.on { display:block; }
   #luz { position:absolute; left:10px; bottom:8px; font:600 12px system-ui; padding:3px 8px; border-radius:999px; background:rgba(0,0,0,.55); display:none; }
   #luz.on { display:block; }
+  #qrCaja { display:none; margin:10px 0; text-align:center; }
+  #qrCaja.on { display:block; }
+  #qr { display:inline-block; background:#fff; padding:12px; border-radius:12px; line-height:0; }
+  #qr svg { width:min(260px,70vw); height:auto; }
+  #qrTexto { font-size:13px; color:var(--muted); margin-top:8px; overflow-wrap:anywhere; }
   #medidor { height:6px; background:var(--line); border-radius:3px; margin:10px 0 2px; overflow:hidden; position:relative; }
   #barra { height:100%; width:0; background:var(--accent); transition:width .1s; }
   #umbralMarca { position:absolute; top:0; bottom:0; width:2px; background:var(--alert); }
@@ -105,6 +110,11 @@
     <div class="fila" style="margin:8px 0 4px">
       <button id="btnPrueba">Enviar prueba</button>
       <button id="btnNuevoCanal">Nuevo canal aleatorio</button>
+      <button id="btnQR">Mostrar QR para tu teléfono</button>
+    </div>
+    <div id="qrCaja">
+      <div id="qr"></div>
+      <div id="qrTexto"></div>
     </div>
     <div class="nota" id="ntfyEstado"></div>
     <details class="nota" style="margin-top:8px">
@@ -482,7 +492,28 @@ async function orden(txt) {
   try { c = JSON.parse(localStorage.getItem('camara-ntfy')) || {}; } catch {}
   for (const i of cfgIds) if (i in c) { if ($(i).type === 'checkbox') $(i).checked = c[i]; else $(i).value = c[i]; }
   if (!$('topic').value) $('topic').value = canalAleatorio();
-  const pintar = () => { $('lnkCanal').href = canalUrl(); $('lnkCanal').textContent = canalUrl(); };
+  const pintar = () => { $('lnkCanal').href = canalUrl(); $('lnkCanal').textContent = canalUrl(); if ($('qrCaja').classList.contains('on')) dibujarQR(); };
+  // QR con el enlace del canal: el teléfono personal lo escanea y se suscribe en la app ntfy (o en la web)
+  let qrLib = null;
+  async function dibujarQR() {
+    const url = canalUrl();
+    $('qrTexto').textContent = 'Escanéalo con tu teléfono personal para abrir el canal ' + url
+      + ' en la app ntfy (o en la web) y suscribirte. Desde ahí también puedes enviar órdenes.';
+    try {
+      qrLib = qrLib || cargarScript('https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js');
+      await qrLib;
+      const q = qrcode(0, 'M'); q.addData(url); q.make();
+      $('qr').innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+    } catch (e) {
+      qrLib = null;
+      $('qr').textContent = 'No se pudo generar el QR (sin conexión). Escribe el canal a mano en la app.';
+    }
+  }
+  $('btnQR').onclick = () => {
+    const on = $('qrCaja').classList.toggle('on');
+    $('btnQR').textContent = on ? 'Ocultar QR' : 'Mostrar QR para tu teléfono';
+    if (on) { if (!$('ntfyOn').checked) { $('ntfyOn').checked = true; guardarCfg(); } dibujarQR(); }
+  };
   pintar(); guardarCfg();
   for (const i of cfgIds) $(i).addEventListener('change', () => { pintar(); guardarCfg(); if (['ctlOn', 'topic', 'server'].includes(i)) escuchar(); });
   $('btnNuevoCanal').onclick = () => { $('topic').value = canalAleatorio(); pintar(); guardarCfg(); escuchar(); ntfyMsg('Canal nuevo: suscríbete a él en la app ntfy'); };

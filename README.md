@@ -24,3 +24,7 @@ Cualquiera que conozca el nombre del canal puede leerlo y escribir en él: usa u
 ## Audio
 
 Los clips se graban con el sonido del micrófono (opción «Grabar también el audio», activada por defecto). Si el navegador no da permiso al micrófono, se graba solo el video.
+
+## QR para conectar tu teléfono
+
+En la sección de avisos, «Mostrar QR para tu teléfono» muestra un código QR con el enlace del canal ntfy. Escanéalo con tu teléfono personal para suscribirte a los avisos y enviar órdenes.
