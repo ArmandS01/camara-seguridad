@@ -100,38 +100,48 @@
     <div class="nota" id="flashEstado">Enciende la cámara para comprobar si el flash está disponible.</div>
   </div>
 
-  <h2>Avisos al móvil y control a distancia (ntfy)</h2>
+  <h2>Avisos y control por Telegram</h2>
   <div class="ajustes">
-    <label>Enviar avisos con foto <input id="ntfyOn" type="checkbox"></label>
-    <label>Control a distancia <input id="ctlOn" type="checkbox"></label>
-    <label>Permitir ver en directo desde otro teléfono <input id="visorOn" type="checkbox"></label>
-    <label>Canal <input id="topic" type="text" autocomplete="off" spellcheck="false" style="flex:1;max-width:60%"></label>
-    <label>PIN para órdenes (opcional) <input id="pin" type="text" inputmode="numeric" autocomplete="off" style="width:7em"></label>
-    <label>Minutos mínimos entre avisos <input id="espacioAvisos" type="range" min="0.5" max="10" step="0.5" value="1"><span id="espacioAvisosVal">1</span></label>
-    <label>Servidor <input id="server" type="url" value="https://ntfy.sh" style="flex:1;max-width:60%"></label>
+    <label>Código del bot (token) <input id="tgToken" type="password" autocomplete="off" spellcheck="false" placeholder="123456789:AA…" style="flex:1;max-width:60%"></label>
     <div class="fila" style="margin:8px 0 4px">
+      <button id="btnVincular">Conectar bot</button>
       <button id="btnPrueba">Enviar prueba</button>
-      <button id="btnNuevoCanal">Nuevo canal aleatorio</button>
-      <button id="btnQR">QR de avisos</button>
-      <button id="btnQRVisor">QR para ver en directo</button>
+      <button id="btnQRBot">QR de tu bot</button>
+      <button id="btnDesvincular">Desvincular cuenta</button>
     </div>
-    <div id="qrCaja">
-      <div id="qr"></div>
-      <div id="qrTexto"></div>
-    </div>
-    <div class="nota" id="ntfyEstado"></div>
+    <div class="nota" id="tgEstado">Sin configurar.</div>
+    <label>Enviar avisos con foto <input id="tgOn" type="checkbox" checked></label>
+    <label>Enviar también el video del aviso <input id="tgVideo" type="checkbox" checked></label>
+    <label>Aceptar órdenes desde Telegram <input id="ctlOn" type="checkbox" checked></label>
+    <label>Minutos mínimos entre avisos <input id="espacioAvisos" type="range" min="0.5" max="10" step="0.5" value="1"><span id="espacioAvisosVal">1</span></label>
     <details class="nota" style="margin-top:8px">
-      <summary>Cómo configurarlo</summary>
+      <summary>Cómo configurarlo (3 minutos, una sola vez)</summary>
       <ol>
-        <li>En tu teléfono personal instala la app <b>ntfy</b> (Google Play o App Store).</li>
-        <li>Pulsa <b>+</b>, escribe el nombre del canal de arriba y suscríbete. También puedes abrir <a id="lnkCanal" target="_blank" rel="noopener"></a>.</li>
-        <li>Activa «Enviar avisos con foto» y pulsa «Enviar prueba».</li>
-        <li>Para controlar la cámara, activa «Control a distancia» y, desde la app ntfy, publica en el canal una de estas órdenes:
-          <b>armar</b>, <b>desarmar</b>, <b>estado</b>, <b>foto</b>, <b>encender</b>, <b>apagar</b>, <b>flash</b> (siempre encendido), <b>sinflash</b>. Si pusiste PIN, añádelo detrás: <b>armar 1234</b>.</li>
-        <li>Para ver la cámara en directo, pulsa «QR para ver en directo» y escanéalo con tu teléfono personal. Se abre el visor, que también tiene botones para armar, desarmar y el flash.</li>
+        <li>En Telegram, abre <b>@BotFather</b> (el oficial, con la insignia azul) y envíale <b>/newbot</b>. Elige un nombre y un usuario que termine en «bot».</li>
+        <li>BotFather te responde con un <b>token</b> (algo como <code>123456789:AAH…</code>). Cópialo, pégalo arriba y pulsa «Conectar bot».</li>
+        <li>Abre tu bot (puedes escanear «QR de tu bot») y pulsa <b>Iniciar</b>. Tu cuenta queda vinculada: el bot solo obedece y avisa a esa cuenta.</li>
+        <li>Órdenes que puedes escribirle: /armar, /desarmar, /foto, /estado, /flash, /sinflash, /encender, /apagar, /directo. Los avisos traen botones para desarmar, pedir otra foto o ver en directo.</li>
       </ol>
-      Cualquiera que conozca el nombre del canal puede ver los avisos y enviar órdenes: usa un nombre largo y aleatorio y, mejor, un PIN.
+      No compartas el token: quien lo tenga puede controlar el bot.
     </details>
+  </div>
+
+  <h2>Ver en directo desde otro teléfono</h2>
+  <div class="ajustes">
+    <label>Permitir ver en directo <input id="visorOn" type="checkbox"></label>
+    <label>PIN del visor (opcional) <input id="pin" type="text" inputmode="numeric" autocomplete="off" style="width:7em"></label>
+    <label>ID de esta cámara <input id="camId" type="text" readonly style="flex:1;max-width:60%"></label>
+    <div class="fila" style="margin:8px 0 4px">
+      <button id="btnQRVisor">QR para ver en directo</button>
+      <button id="btnNuevoId">Nuevo ID</button>
+    </div>
+    <div class="nota" id="visorEstado">Visor en directo desactivado.</div>
+    <p class="nota">Escanea el QR con tu teléfono personal: verás la cámara en directo, con sonido, y podrás armarla o desarmarla. El ID funciona como contraseña: no lo compartas, y si quieres más seguridad pon un PIN.</p>
+  </div>
+
+  <div id="qrCaja">
+    <div id="qr"></div>
+    <div id="qrTexto"></div>
   </div>
 
   <h2>Eventos detectados <button id="btnBorrar" style="font-size:12px;padding:4px 8px;margin-left:8px">Borrar</button></h2>
@@ -139,7 +149,7 @@
 
   <h2>Registro</h2>
   <div id="log"></div>
-  <p class="nota">Consejo: conecta el teléfono al cargador, colócalo fijo y abre esta página por HTTPS (o como archivo local) para que el navegador permita usar la cámara. La pantalla se mantiene encendida mientras la cámara está activa (si el navegador lo admite). Todo se procesa en el propio teléfono: nada se envía a ningún servidor.</p>
+  <p class="nota">Consejo: conecta el teléfono al cargador, colócalo fijo y abre esta página por HTTPS (o como archivo local) para que el navegador permita usar la cámara. La pantalla se mantiene encendida mientras la cámara está activa (si el navegador lo admite). La detección se hace en el propio teléfono. Solo salen del teléfono los avisos que mandas a tu Telegram y el video en directo, que va directo al teléfono que lo ve.</p>
 </main>
 <canvas id="cv"></canvas>
 <script src="rtc-comun.js"></script>
@@ -239,6 +249,7 @@ function armar(s, alArmar) {
 function desarmar(silencioso) {
   clearTimeout(armando); armando = null;
   if (armada && !silencioso) log('Sistema desarmado');
+  clearTimeout(temporizadorAviso); temporizadorAviso = null; avisosPendientes = 0;   // no enviar resúmenes pendientes
   armada = false;
   $('btnArmar').textContent = 'Armar'; $('btnArmar').classList.remove('peligro');
   if (stream) estado('Vigilando (desarmada)');
@@ -419,61 +430,92 @@ function captura(cajas = [], guardar = true) {
   return new Promise(ok => c.toBlob(b => { if (guardar) agregarGaleria(b, nombre('jpg'), 'img'); ok(b); }, 'image/jpeg', 0.8));
 }
 
-// ---- ntfy: avisos al móvil y control a distancia ----
-const cfgIds = ['espacioAvisos', 'ntfyOn', 'ctlOn', 'visorOn', 'topic', 'pin', 'server', 'flash', 'nocturno', 'audio'];
-function guardarCfg() {
-  try { localStorage.setItem('camara-ntfy', JSON.stringify(Object.fromEntries(cfgIds.map(i => [i, v($(i))])))); } catch {}
-}
+// ---- Configuración guardada en este teléfono ----
+const cfgIds = ['espacioAvisos', 'tgToken', 'tgOn', 'tgVideo', 'ctlOn', 'visorOn', 'pin', 'camId', 'flash', 'nocturno', 'audio'];
+const tg = { chat: null, bot: null };   // cuenta de Telegram vinculada y usuario del bot
 function v(e) { return e.type === 'checkbox' ? e.checked : e.value.trim(); }
-function canalAleatorio() {
-  const a = 'abcdefghijkmnpqrstuvwxyz23456789', r = crypto.getRandomValues(new Uint8Array(14));
-  return 'cam-' + [...r].map(x => a[x % a.length]).join('');
-}
-function servidor() { return ($('server').value.trim() || 'https://ntfy.sh').replace(/\/+$/, ''); }
-function canalUrl() { return servidor() + '/' + encodeURIComponent($('topic').value.trim()); }
-function ntfyMsg(t, cls) { $('ntfyEstado').textContent = t; $('ntfyEstado').style.color = cls === 'mal' ? 'var(--alert)' : ''; }
-
-async function avisar(titulo, mensaje, foto, urgente) {
-  if (!$('ntfyOn').checked) { if (urgente) log('Aviso al móvil NO enviado: «Enviar avisos con foto» está desactivado'); return; }
-  if (!$('topic').value.trim()) { if (urgente) log('Aviso al móvil NO enviado: falta el canal'); return; }
-  const enviar = async conFoto => {
-    const q = new URLSearchParams({ title: titulo, message: mensaje, priority: urgente ? '5' : '3', tags: urgente ? 'rotating_light' : 'camera' });
-    if (conFoto) q.set('filename', nombre('jpg'));
-    const res = await fetch(canalUrl() + '?' + q, { method: 'PUT', body: conFoto ? foto : mensaje });
-    if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + (await res.text().catch(() => '')).slice(0, 120));
-  };
+function guardarCfg() {
   try {
-    try { await enviar(!!foto); }
-    catch (e) {
-      if (!foto) throw e;
-      log('No se pudo enviar la foto (' + e.message + '), reintento solo con texto');
-      await enviar(false);
-    }
-    ntfyMsg('Último aviso enviado: ' + new Date().toLocaleTimeString());
-    if (urgente) log('Aviso enviado al móvil');
+    localStorage.setItem('camara-cfg', JSON.stringify({ ...Object.fromEntries(cfgIds.map(i => [i, v($(i))])), tgChat: tg.chat, tgBot: tg.bot }));
+  } catch {}
+}
+const hora = () => new Date().toLocaleTimeString();
+const esperar = ms => new Promise(ok => setTimeout(ok, ms));
+
+// Foto pequeña para mandar a los visores en directo
+async function miniatura(blob) {
+  try {
+    const img = await createImageBitmap(blob);
+    const c = document.createElement('canvas'), k = Math.min(1, 480 / img.width);
+    c.width = img.width * k; c.height = img.height * k;
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.7);
+  } catch { return null; }
+}
+
+// ---- Telegram: avisos con foto y video, y órdenes desde tu cuenta ----
+function tgToken() { return $('tgToken').value.trim(); }
+function tgListo() { return !!(tgToken() && tg.chat); }
+function tgMsg(t, mal) { $('tgEstado').textContent = t; $('tgEstado').style.color = mal ? 'var(--alert)' : ''; }
+function pintarTg() {
+  if (!tgToken()) return tgMsg('Sin configurar: pega el token de tu bot y pulsa «Conectar bot».');
+  if (!tg.bot) return tgMsg('Pulsa «Conectar bot» para comprobar el token.');
+  if (!tg.chat) return tgMsg(`Bot @${tg.bot} listo. Ahora abre t.me/${tg.bot} en tu Telegram (o escanea «QR de tu bot») y pulsa Iniciar.`);
+  tgMsg(`Vinculado: los avisos llegan a tu Telegram por el bot @${tg.bot}.`);
+}
+// Todo se envía como formulario (sin JSON) para que el navegador no necesite permisos extra
+function tgForm(campos) {
+  const f = new FormData();
+  for (const [k, val] of Object.entries(campos)) {
+    if (val == null) continue;
+    if (val.blob) f.append(k, val.blob, val.nombre);
+    else f.append(k, typeof val === 'object' ? JSON.stringify(val) : String(val));
+  }
+  return f;
+}
+async function tgApi(metodo, campos = {}) {
+  const r = await fetch(`https://api.telegram.org/bot${tgToken()}/${metodo}`, { method: 'POST', body: tgForm(campos) });
+  const j = await r.json().catch(() => ({ ok: false, description: 'HTTP ' + r.status }));
+  if (!j.ok) throw new Error(j.description || 'HTTP ' + r.status);
+  return j.result;
+}
+function teclado() {
+  const filas = [[{ text: 'Desarmar', callback_data: 'desarmar' }, { text: 'Otra foto', callback_data: 'foto' }]];
+  if ($('visorOn').checked && location.protocol === 'https:') filas.push([{ text: 'Ver en directo', url: visorUrl() }]);
+  return { inline_keyboard: filas };
+}
+async function enviarTg(texto, foto, conBotones) {
+  const base = { chat_id: tg.chat, reply_markup: conBotones ? teclado() : null };
+  if (foto) return tgApi('sendPhoto', { ...base, caption: texto, photo: { blob: foto, nombre: 'foto.jpg' } });
+  return tgApi('sendMessage', { ...base, text: texto });
+}
+function motivoError(e) {
+  return e instanceof TypeError ? 'no hay conexión con Telegram (¿el teléfono tiene internet?)' : e.message;
+}
+
+// Aviso a tu Telegram (y, si es una alarma, también a los visores conectados)
+async function avisar(titulo, mensaje, foto, urgente) {
+  if (urgente) difundirVisores({ t: 'aviso', titulo, mensaje, foto: foto ? await miniatura(foto) : null });
+  if (urgente && !$('tgOn').checked) return log('Aviso por Telegram NO enviado: «Enviar avisos con foto» está desactivado');
+  if (!tgListo()) { if (urgente) log('Aviso por Telegram NO enviado: el bot no está configurado o vinculado'); return false; }
+  try {
+    await enviarTg((urgente ? '🚨 ' : '') + titulo + (mensaje ? '\n' + mensaje : ''), foto, urgente);
+    tgMsg(`Vinculado con @${tg.bot}. Último mensaje enviado: ${hora()}`);
+    if (urgente) log('Aviso enviado a Telegram');
+    return true;
   } catch (e) {
-    // ntfy.sh no permite leer sus respuestas de error desde la página: un límite alcanzado se ve como «Failed to fetch»
-    let motivo = e.message;
-    if (e instanceof TypeError) {
-      if (navigator.onLine === false) motivo = 'el teléfono no tiene internet';
-      else {
-        // ¿Se llega al servidor? Si sí, ntfy rechazó el mensaje (límite o bloqueo); si no, la red no deja pasar
-        const llega = await fetch(servidor() + '/v1/health', { cache: 'no-store' }).then(r => r.ok, () => false);
-        motivo = llega
-          ? 'ntfy rechazó el mensaje: probablemente se alcanzó el límite diario de mensajes gratuitos de ntfy.sh desde esta conexión (se reinicia cada día)'
-          : 'no se puede conectar con ' + servidor() + ' desde esta red (wifi o datos sin internet, o la red bloquea ntfy)';
-      }
-    }
-    ntfyMsg('No se pudo enviar el aviso: ' + motivo, 'mal'); log('Error al enviar aviso: ' + motivo);
+    tgMsg('No se pudo enviar a Telegram: ' + motivoError(e), true);
+    log('Error al enviar a Telegram: ' + motivoError(e));
+    return false;
   }
 }
 
-// Agrupa los avisos de alarma: como mucho uno cada X minutos (ajustable) (el plan gratuito de ntfy limita los mensajes)
+// Agrupa los avisos de alarma: como mucho uno cada X minutos (ajustable)
 const espacioAvisos = () => +$('espacioAvisos').value * 60000;
-let ultimoAviso = 0, avisosPendientes = 0, temporizadorAviso = null;
+let ultimoAviso = 0, avisosPendientes = 0, temporizadorAviso = null, enviarProximoClip = false;
 function avisoAlarma(titulo, mensaje, foto) {
   const falta = ultimoAviso + espacioAvisos() - Date.now();
-  if (falta <= 0) { ultimoAviso = Date.now(); return avisar(titulo, mensaje, foto, true); }
+  if (falta <= 0) { ultimoAviso = Date.now(); enviarProximoClip = true; return avisar(titulo, mensaje, foto, true); }
   avisosPendientes++;
   log(`Aviso agrupado (se enviará un resumen en ${Math.ceil(falta / 1000)} s)`);
   if (!temporizadorAviso) temporizadorAviso = setTimeout(async () => {
@@ -483,180 +525,274 @@ function avisoAlarma(titulo, mensaje, foto) {
     avisar(`Sigue habiendo actividad (${n} ${n > 1 ? 'detecciones' : 'detección'} más)`, new Date().toLocaleString(), f, true);
   }, falta);
 }
-
-// ---- Visor en directo: el otro teléfono se conecta por WebRTC; ntfy hace de punto de encuentro ----
-const visores = new Map();
-let fuenteRtc = null, ultimaFotoVisor = 0;
-function rtcUrl() { return canalUrl() + '-directo'; }
-function visorUrl() {
-  const u = new URL('ver.html', location.href);
-  u.search = '';
-  u.hash = '';
-  u.searchParams.set('c', $('topic').value.trim());
-  if (servidor() !== 'https://ntfy.sh') u.searchParams.set('s', servidor());
-  return u.href;
-}
-function escucharRtc() {
-  if (fuenteRtc) { fuenteRtc.close(); fuenteRtc = null; }
-  if (!$('visorOn').checked || !$('topic').value.trim()) return;
-  fuenteRtc = new EventSource(rtcUrl() + '/sse');
-  fuenteRtc.onmessage = async e => {
-    let m, d;
-    try { m = JSON.parse(e.data); } catch { return; }
-    if (m.event !== 'message') return;
-    try { d = JSON.parse(await textoMensaje(m)); } catch { return; }
-    if (!d || !d.id || (d.t !== 'offer' && d.t !== 'foto?')) return;
-    const responder = obj => publicarNtfy(rtcUrl(), { id: d.id, ...obj }).catch(err => log('Error del visor: ' + err.message));
-    if ($('pin').value.trim() && d.pin !== $('pin').value.trim()) {
-      log('Visor rechazado: PIN incorrecto');
-      return responder({ t: 'error', msg: 'PIN incorrecto' });
-    }
-    if (d.t === 'offer') atenderVisor(d, responder);
-    else fotoVisor(d, responder);
-  };
-}
-async function atenderVisor(d, responder) {
+async function enviarVideoTg(blob, ext) {
+  if (!tgListo() || !$('tgOn').checked || !$('tgVideo').checked) return;
+  if (blob.size > 45e6) return log('Video demasiado grande para Telegram: solo se guarda en el teléfono');
+  const esMp4 = ext === 'mp4';
   try {
-    if (!stream) { await encender(); if (!stream) return responder({ t: 'error', msg: 'La cámara no se pudo encender' }); }
-    if (visores.size >= 3) return responder({ t: 'error', msg: 'Ya hay 3 teléfonos viendo la cámara' });
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
-    visores.set(d.id, pc);
-    for (const t of stream.getTracks()) pc.addTrack(t, stream);
-    pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'connected') log(`Visor en directo conectado (${visores.size} viendo)`);
-      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
-        pc.close(); if (visores.delete(d.id)) log('Visor en directo desconectado');
-      }
-    };
-    await pc.setRemoteDescription({ type: 'offer', sdp: await desempaquetar(d.sdp) });
-    await pc.setLocalDescription(await pc.createAnswer());
-    await esperarICE(pc);
-    await responder({ t: 'answer', sdp: await empaquetar(pc.localDescription.sdp), estado: nombreEstado() });
-    log('Petición de visor en directo atendida');
-  } catch (e) {
-    log('Error al conectar el visor: ' + e.message);
-    responder({ t: 'error', msg: 'La cámara no pudo iniciar el directo' });
+    await tgApi(esMp4 ? 'sendVideo' : 'sendDocument', {
+      chat_id: tg.chat, caption: '🎥 Video del aviso · ' + new Date().toLocaleString(),
+      [esMp4 ? 'video' : 'document']: { blob, nombre: nombre(ext) }
+    });
+    log('Video enviado a Telegram');
+  } catch (e) { log('No se pudo enviar el video a Telegram: ' + motivoError(e)); }
+}
+
+// Recibe tus órdenes (mensajes y botones) mientras la página está abierta
+let tgOffset = 0, tgGen = 0;
+async function sondearTg() {
+  const gen = ++tgGen;
+  let errores = 0, primerLote = true;
+  while (gen === tgGen && tgToken() && tg.bot && (!tg.chat || $('ctlOn').checked)) {
+    try {
+      const ups = await tgApi('getUpdates', { offset: tgOffset, timeout: 25, allowed_updates: ['message', 'callback_query'] });
+      if (gen !== tgGen) break;
+      for (const u of ups) { tgOffset = u.update_id + 1; procesarUpdate(u, primerLote); }
+      primerLote = false; errores = 0;
+      if (tg.chat && /reintentando|Otra página/.test($('tgEstado').textContent)) pintarTg();
+    } catch (e) {
+      if (gen !== tgGen) break;
+      if (/Unauthorized|Not Found/i.test(e.message)) { tgMsg('El token no es válido: cópialo otra vez de @BotFather.', true); break; }
+      tgMsg(/Conflict/i.test(e.message)
+        ? 'Otra página está usando este bot (¿la cámara abierta dos veces?). Reintentando…'
+        : 'Sin conexión con Telegram, reintentando…', true);
+      await esperar(Math.min(30000, 2000 * ++errores));
+    }
   }
 }
-// Modo de respaldo cuando no hay conexión directa: una foto cada pocos segundos
-async function fotoVisor(d, responder) {
-  if (Date.now() - ultimaFotoVisor < 4000) return;
-  ultimaFotoVisor = Date.now();
-  if (!stream) return responder({ t: 'error', msg: 'La cámara está apagada' });
-  const f = await captura([], false);
-  publicarNtfy(rtcUrl(), { t: 'foto', id: d.id, estado: nombreEstado() }, f).catch(e => log('Error al enviar foto al visor: ' + e.message));
+function procesarUpdate(u, primerLote) {
+  const msg = u.message, cb = u.callback_query;
+  const chat = msg?.chat ?? cb?.message?.chat;
+  if (!chat) return;
+  if (!tg.chat) {   // vinculación: la primera cuenta que pulsa Iniciar en un chat privado
+    if (msg && chat.type === 'private' && /^\/start\b/.test(msg.text || '')) {
+      tg.chat = chat.id; guardarCfg(); pintarTg();
+      log('Telegram vinculado con ' + (msg.from?.first_name || 'tu cuenta'));
+      tgApi('setMyCommands', { commands: COMANDOS.map(([command, description]) => ({ command, description })) }).catch(() => {});
+      avisar('Cámara vinculada', 'A partir de ahora te aviso aquí. Escribe /estado para ver cómo está la cámara.');
+    }
+    return;
+  }
+  if (String(chat.id) !== String(tg.chat)) return log('Mensaje de una cuenta de Telegram no autorizada: ignorado');
+  const responder = (t, m, f) => avisar(t, m, f, false);
+  if (cb) {
+    tgApi('answerCallbackQuery', { callback_query_id: cb.id }).catch(() => {});
+    if (!primerLote) orden(cb.data, responder);   // los botones pulsados con la página cerrada no se ejecutan
+    return;
+  }
+  if (Date.now() / 1000 - msg.date > 120) return;   // órdenes antiguas (página cerrada): se ignoran
+  const cmd = (msg.text || '').trim().toLowerCase().replace(/^\//, '').split(/[\s@]/)[0];
+  if (cmd === 'start') return responder('Ya estás vinculado', 'Escribe /estado para ver cómo está la cámara.');
+  orden(cmd, responder);
+}
+
+// ---- Visor en directo con PeerJS ----
+let peer = null;
+const visores = new Map();   // id del visor -> { conn, call }
+function visorMsg(t, mal) { $('visorEstado').textContent = t; $('visorEstado').style.color = mal ? 'var(--alert)' : ''; }
+function visorUrl() {
+  const u = new URL('ver.html', location.href);
+  u.search = ''; u.hash = '';
+  u.searchParams.set('id', $('camId').value);
+  return u.href;
+}
+async function iniciarPeer() {
+  cerrarPeer();
+  if (!$('visorOn').checked) return visorMsg('Visor en directo desactivado.');
+  visorMsg('Conectando con el servicio del visor…');
+  try { await cargarPeerJS(); } catch (e) { return visorMsg('No se pudo cargar el visor (sin conexión).', true); }
+  if (!$('visorOn').checked || peer) return;
+  const p = peer = new Peer($('camId').value, opcionesPeer());
+  p.on('open', () => visorMsg(`Lista: escanea «QR para ver en directo». ${visores.size ? visores.size + ' viendo.' : ''}`));
+  p.on('disconnected', () => {
+    if (p.destroyed) return;
+    visorMsg('Reconectando con el servicio del visor…', true);
+    setTimeout(() => { if (!p.destroyed && p.disconnected) p.reconnect(); }, 3000);
+  });
+  p.on('error', e => {
+    if (e.type === 'unavailable-id') visorMsg('Este ID ya está en uso (¿la cámara está abierta en otra pestaña?). Ciérrala o pulsa «Nuevo ID».', true);
+    else if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type)) visorMsg('Sin conexión con el servicio del visor, reintentando…', true);
+    else if (e.type !== 'peer-unavailable') log('Visor: ' + (e.message || e.type));
+  });
+  p.on('connection', conn => atenderVisor(conn));
+}
+function atenderVisor(conn) {
+  conn.on('open', async () => {
+    const rechazar = msg => { conn.send({ t: 'hola', ok: false, msg }); setTimeout(() => conn.close(), 1000); };
+    const pin = $('pin').value.trim();
+    if (pin && conn.metadata?.pin !== pin) { log('Visor rechazado: PIN incorrecto'); return rechazar('PIN incorrecto'); }
+    if (visores.size >= 3) return rechazar('Ya hay 3 teléfonos viendo la cámara');
+    if (!stream) await encender();
+    if (!stream) return rechazar('La cámara no se pudo encender');
+    const vis = { conn, call: null };
+    visores.set(conn.peer, vis);
+    conn.send({ t: 'hola', ok: true, estado: nombreEstado() });
+    vis.call = peer.call(conn.peer, stream);
+    vis.call.on('close', () => { if (visores.get(conn.peer) === vis) vis.call = null; });
+    log(`Visor en directo conectado (${visores.size} viendo)`);
+    visorMsg(`En directo: ${visores.size} viendo.`);
+  });
+  conn.on('data', d => {
+    if (d && d.t === 'cmd' && visores.has(conn.peer))
+      orden(String(d.cmd), async (titulo, mensaje, f) => {
+        if (conn.open) conn.send({ t: 'respuesta', titulo, mensaje, foto: f ? await miniatura(f) : null, estado: nombreEstado() });
+      });
+  });
+  conn.on('close', () => {
+    const vis = visores.get(conn.peer);
+    if (!vis) return;
+    vis.call?.close(); visores.delete(conn.peer);
+    log('Visor en directo desconectado');
+    if (peer?.open) visorMsg(visores.size ? `En directo: ${visores.size} viendo.` : 'Lista: escanea «QR para ver en directo».');
+  });
+  conn.on('error', () => {});
+}
+function difundirVisores(obj) {
+  for (const { conn } of visores.values()) if (conn.open) conn.send({ ...obj, estado: nombreEstado() });
 }
 // Al reiniciar la cámara (cambio de cámara o de audio) se cambian las pistas sin cortar a los visores
 function actualizarVisores() {
-  for (const pc of visores.values())
-    for (const sender of pc.getSenders()) {
+  for (const { call } of visores.values())
+    for (const sender of call?.peerConnection?.getSenders() || []) {
       const kind = sender.track?.kind;
       const nueva = kind && stream.getTracks().find(t => t.kind === kind);
       if (nueva) sender.replaceTrack(nueva).catch(() => {});
     }
+  difundirVisores({ t: 'estado' });
 }
 function cerrarVisores() {
-  for (const pc of visores.values()) pc.close();
+  for (const { conn, call } of visores.values()) { call?.close(); conn.close(); }
   if (visores.size) log('Visores en directo cerrados');
   visores.clear();
 }
-
-let fuente = null, ultimoId = null;
-function escuchar() {
-  if (fuente) { fuente.close(); fuente = null; }
-  if (!$('ctlOn').checked || !$('topic').value.trim()) return;
-  fuente = new EventSource(canalUrl() + '/sse');
-  fuente.onopen = () => ntfyMsg('Escuchando órdenes en el canal');
-  fuente.onerror = () => ntfyMsg('Sin conexión con ntfy, reintentando…', 'mal');
-  fuente.onmessage = e => {
-    let m; try { m = JSON.parse(e.data); } catch { return; }
-    if (m.event !== 'message' || m.id === ultimoId || m.attachment) return;
-    ultimoId = m.id;
-    orden((m.message || '').trim().toLowerCase());
-  };
+function cerrarPeer() {
+  cerrarVisores();
+  if (peer) { peer.destroy(); peer = null; }
 }
+
+// ---- Órdenes (desde Telegram o desde el visor) ----
+const COMANDOS = [
+  ['armar', 'Armar la alarma'], ['desarmar', 'Desactivar la alarma'], ['foto', 'Foto de lo que ve la cámara'],
+  ['estado', 'Estado de la cámara'], ['directo', 'Enlace para ver en directo'], ['flash', 'Flash siempre encendido'],
+  ['sinflash', 'Apagar el flash'], ['encender', 'Encender la cámara'], ['apagar', 'Apagar la cámara']
+];
 function nombreEstado() {
   if (!stream) return 'cámara apagada';
   return (armada ? 'ARMADA' : armando ? 'armándose' : 'encendida, desarmada')
     + (flashOn ? ' · flash encendido' : '') + (brillo < OSCURO ? ' · poca luz' : '');
 }
-async function orden(txt) {
-  const [cmd, pin = ''] = txt.split(/\s+/);
-  const validas = ['armar', 'desarmar', 'estado', 'foto', 'encender', 'apagar', 'flash', 'sinflash'];
-  if (!validas.includes(cmd)) return;
-  if ($('pin').value.trim() && pin !== $('pin').value.trim()) {
-    log(`Orden «${cmd}» rechazada: PIN incorrecto`);
-    return avisar('Orden rechazada', `«${cmd}»: PIN incorrecto`);
-  }
+async function orden(cmd, responder) {
+  if (!COMANDOS.some(([c]) => c === cmd))
+    return responder('No entiendo esa orden', 'Puedes usar: ' + COMANDOS.map(([c]) => '/' + c).join(' '));
   log(`Orden a distancia: ${cmd}`);
   if (cmd === 'encender' || (cmd === 'armar' && !stream)) await encender();
   if (cmd === 'armar') {
-    if (!stream) return avisar('No se pudo armar', 'La cámara no se pudo encender');
-    if (armada) return avisar('Ya estaba armada', 'La cámara sigue vigilando');
-    desarmar(true); return armar(0, () => avisar('Cámara armada', 'Te avisaré si detecto a alguien'));
+    if (!stream) return responder('No se pudo armar', 'La cámara no se pudo encender');
+    if (armada) return responder('Ya estaba armada', 'La cámara sigue vigilando');
+    desarmar(true);
+    return armar(0, () => { responder('Cámara armada', 'Te avisaré si detecto a alguien'); difundirVisores({ t: 'estado' }); });
   }
+  if (cmd === 'desarmar') { desarmar(); difundirVisores({ t: 'estado' }); return responder('Cámara desarmada', 'La alarma está desactivada'); }
+  if (cmd === 'apagar') { apagar(); log('Cámara apagada'); return responder('Cámara apagada', 'Sigo atento a tus órdenes mientras la página esté abierta'); }
+  if (cmd === 'encender') return responder(stream ? 'Cámara encendida' : 'No se pudo encender', `Cámara: ${nombreEstado()}`);
   if (cmd === 'flash' || cmd === 'sinflash') {
-    $('flash').value = cmd === 'flash' ? 'siempre' : 'apagado'; flashHasta = 0;
+    $('flash').value = cmd === 'flash' ? 'siempre' : 'apagado'; flashHasta = 0; guardarCfg();
     const ok = !stream || hayFlash();
     if (stream) revisarFlash();
-    return avisar(cmd === 'flash' ? 'Flash' : 'Sin flash', !ok ? 'Este teléfono no permite controlar el flash'
+    return responder(cmd === 'flash' ? 'Flash' : 'Sin flash', !ok ? 'Este teléfono no permite controlar el flash'
       : cmd === 'flash' ? (stream ? 'Flash encendido' : 'Se encenderá al encender la cámara') : 'Flash apagado');
   }
-  if (cmd === 'desarmar') { desarmar(); return avisar('Cámara desarmada', 'La alarma está desactivada'); }
-  if (cmd === 'apagar') { apagar(); log('Cámara apagada'); return avisar('Cámara apagada', 'Sigo escuchando órdenes mientras la página esté abierta'); }
+  if (cmd === 'directo') return responder('Ver en directo', $('visorOn').checked ? visorUrl()
+    : 'Activa «Permitir ver en directo» en la página de la cámara');
   if (cmd === 'foto') {
-    if (!stream) return avisar('Sin foto', 'La cámara está apagada');
-    return avisar('Foto actual', new Date().toLocaleString(), await captura([], false));
+    if (!stream) return responder('Sin foto', 'La cámara está apagada');
+    return responder('Foto actual', new Date().toLocaleString(), await captura([], false));
   }
-  avisar('Estado', `Cámara: ${nombreEstado()}`, stream ? await captura([], false) : null);
+  responder('Estado', `Cámara: ${nombreEstado()}`, stream ? await captura([], false) : null);
 }
 
+// ---- Arranque: cargar ajustes, botones y QR ----
 {
   let c = {};
-  try { c = JSON.parse(localStorage.getItem('camara-ntfy')) || {}; } catch {}
+  try { c = JSON.parse(localStorage.getItem('camara-cfg')) || {}; } catch {}
+  if (!Object.keys(c).length) try {   // ajustes de la versión anterior (ntfy): solo los que siguen teniendo sentido
+    const o = JSON.parse(localStorage.getItem('camara-ntfy')) || {};
+    for (const k of ['espacioAvisos', 'flash', 'nocturno', 'audio']) if (k in o) c[k] = o[k];
+  } catch {}
   for (const i of cfgIds) if (i in c) { if ($(i).type === 'checkbox') $(i).checked = c[i]; else $(i).value = c[i]; }
-  if (!$('topic').value) $('topic').value = canalAleatorio();
-  let qrModo = null;
-  const pintar = () => { $('lnkCanal').href = canalUrl(); $('lnkCanal').textContent = canalUrl(); if (qrModo) dibujarQR(); };
-  // QR con el enlace del canal: el teléfono personal lo escanea y se suscribe en la app ntfy (o en la web)
-  let qrLib = null;
+  for (const id of ['espacioAvisos', 'conf', 'sens']) $(id).dispatchEvent(new Event('input'));
+  tg.chat = c.tgChat ?? null; tg.bot = c.tgBot ?? null;
+  if (!/^cam-[a-z0-9]{12,}$/.test($('camId').value)) $('camId').value = 'cam-' + idAleatorio(16);
+  guardarCfg();
+
+  let qrModo = null, qrLib = null;
   async function dibujarQR() {
-    const url = qrModo === 'visor' ? visorUrl() : canalUrl();
+    const url = qrModo === 'visor' ? visorUrl() : 'https://t.me/' + tg.bot;
     $('qrTexto').textContent = qrModo === 'visor'
-      ? 'Escanéalo con tu teléfono personal para ver esta cámara en directo: ' + url
-        + ($('pin').value.trim() ? ' (te pedirá el PIN)' : '')
-      : 'Escanéalo con tu teléfono personal para abrir el canal ' + url
-        + ' en la app ntfy (o en la web) y suscribirte. Desde ahí también puedes enviar órdenes.';
+      ? 'Escanéalo con tu teléfono personal para ver esta cámara en directo' + ($('pin').value.trim() ? ' (te pedirá el PIN)' : '') + '.'
+      : `Escanéalo con tu teléfono personal para abrir tu bot @${tg.bot} en Telegram y pulsar Iniciar.`;
     try {
       qrLib = qrLib || cargarScript('https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js');
       await qrLib;
       const q = qrcode(0, 'M'); q.addData(url); q.make();
       $('qr').innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
-    } catch (e) {
+    } catch {
       qrLib = null;
-      $('qr').textContent = 'No se pudo generar el QR (sin conexión). Escribe el canal a mano en la app.';
+      $('qr').textContent = 'No se pudo generar el QR (sin conexión).';
     }
   }
   const mostrarQR = modo => {
+    if (modo === 'bot' && !tg.bot) return tgMsg('Primero pega el token y pulsa «Conectar bot».', true);
     qrModo = qrModo === modo ? null : modo;
     $('qrCaja').classList.toggle('on', !!qrModo);
-    $('btnQR').textContent = qrModo === 'avisos' ? 'Ocultar QR' : 'QR de avisos';
+    $(modo === 'bot' ? 'tgEstado' : 'visorEstado').before($('qrCaja'));
+    $('btnQRBot').textContent = qrModo === 'bot' ? 'Ocultar QR' : 'QR de tu bot';
     $('btnQRVisor').textContent = qrModo === 'visor' ? 'Ocultar QR' : 'QR para ver en directo';
-    if (modo === 'avisos' && qrModo && !$('ntfyOn').checked) { $('ntfyOn').checked = true; guardarCfg(); }
-    if (modo === 'visor' && qrModo && !$('visorOn').checked) { $('visorOn').checked = true; guardarCfg(); escucharRtc(); }
+    if (modo === 'visor' && qrModo && !$('visorOn').checked) { $('visorOn').checked = true; guardarCfg(); iniciarPeer(); }
     if (qrModo) dibujarQR();
   };
-  $('btnQR').onclick = () => mostrarQR('avisos');
+  $('btnQRBot').onclick = () => mostrarQR('bot');
   $('btnQRVisor').onclick = () => mostrarQR('visor');
-  pintar(); guardarCfg();
-  for (const i of cfgIds) $(i).addEventListener('change', () => { pintar(); guardarCfg(); if (['ctlOn', 'topic', 'server'].includes(i)) escuchar(); if (['visorOn', 'topic', 'server'].includes(i)) escucharRtc(); });
-  $('btnNuevoCanal').onclick = () => { $('topic').value = canalAleatorio(); pintar(); guardarCfg(); escuchar(); escucharRtc(); ntfyMsg('Canal nuevo: suscríbete a él en la app ntfy'); };
-  $('btnPrueba').onclick = async () => {
-    if (!$('ntfyOn').checked) { $('ntfyOn').checked = true; guardarCfg(); }
-    await avisar('Prueba de la cámara', 'Si ves esto, los avisos funcionan', stream ? await captura([], false) : null);
+
+  for (const i of cfgIds) $(i).addEventListener('change', () => {
+    if (i === 'tgToken') { tg.bot = null; tg.chat = null; tgGen++; pintarTg(); }
+    guardarCfg();
+    if (i === 'visorOn') iniciarPeer();
+    if (i === 'ctlOn' && $('ctlOn').checked) sondearTg();
+    if (i === 'ctlOn' && !$('ctlOn').checked) tgGen++;
+    if (qrModo) dibujarQR();
+  });
+  $('btnVincular').onclick = async () => {
+    if (!tgToken()) return tgMsg('Pega primero el token que te dio @BotFather.', true);
+    tgMsg('Comprobando el token…');
+    try {
+      const yo = await tgApi('getMe');
+      if (tg.bot !== yo.username) tg.chat = null;
+      tg.bot = yo.username; guardarCfg(); pintarTg();
+      sondearTg();
+    } catch (e) {
+      tgMsg(/Unauthorized|Not Found/i.test(e.message) ? 'El token no es válido: cópialo otra vez de @BotFather.' : 'No se pudo comprobar: ' + motivoError(e), true);
+    }
   };
-  escuchar();
-  escucharRtc();
+  $('btnDesvincular').onclick = () => {
+    if (!tg.chat) return pintarTg();
+    tg.chat = null; guardarCfg(); pintarTg(); sondearTg();
+    log('Cuenta de Telegram desvinculada');
+  };
+  $('btnPrueba').onclick = async () => {
+    if (!tgListo()) return pintarTg();
+    if (await avisar('Prueba de la cámara', 'Si ves esto, los avisos funcionan.', stream ? await captura([], false) : null)) tgMsg(`Prueba enviada a tu Telegram (${hora()}).`);
+  };
+  $('btnNuevoId').onclick = () => {
+    $('camId').value = 'cam-' + idAleatorio(16); guardarCfg();
+    if ($('visorOn').checked) iniciarPeer();
+    if (qrModo === 'visor') dibujarQR();
+    log('Nuevo ID de cámara: los visores tendrán que escanear el QR de nuevo');
+  };
+
+  pintarTg();
+  if (tgToken() && tg.bot) sondearTg();
+  iniciarPeer();
 }
 
 function grabarClip() {
@@ -669,8 +805,10 @@ function grabarClip() {
   rec.onstop = () => {
     grabando = false; $('rec').classList.remove('on');
     const ext = (rec.mimeType || mime).includes('mp4') ? 'mp4' : 'webm';
-    agregarGaleria(new Blob(trozos, { type: rec.mimeType || mime }), nombre(ext), 'video');
+    const clip = new Blob(trozos, { type: rec.mimeType || mime });
+    agregarGaleria(clip, nombre(ext), 'video');
     log('Clip guardado');
+    if (enviarProximoClip) { enviarProximoClip = false; enviarVideoTg(clip, ext); }
   };
   rec.start();
   grabando = true; $('rec').classList.add('on');

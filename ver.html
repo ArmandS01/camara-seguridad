@@ -15,8 +15,7 @@
   #estado.mal { color:#fff; background:var(--alert); }
   main { max-width:760px; margin:0 auto; padding:12px; }
   .visor { position:relative; background:#000; border-radius:12px; overflow:hidden; aspect-ratio:4/3; display:flex; align-items:center; justify-content:center; }
-  video, #foto { width:100%; height:100%; object-fit:contain; display:block; }
-  #foto { display:none; position:absolute; inset:0; }
+  video { width:100%; height:100%; object-fit:contain; display:block; }
   #vacio { position:absolute; color:var(--muted); font-size:14px; padding:20px; text-align:center; }
   #insignia { position:absolute; left:10px; top:8px; font:600 12px system-ui; padding:3px 8px; border-radius:999px; background:rgba(0,0,0,.6); display:none; }
   #insignia.on { display:block; }
@@ -25,15 +24,14 @@
   button { font:inherit; font-size:15px; padding:10px 14px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--text); min-height:44px; }
   button:disabled { opacity:.5; }
   button.prim { background:var(--accent); border-color:var(--accent); color:#fff; flex:1; }
-  button.peligro { background:var(--alert); border-color:var(--alert); color:#fff; }
   .ajustes { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; }
   .ajustes label { display:flex; justify-content:space-between; align-items:center; gap:12px; font-size:14px; padding:6px 0; }
-  input[type=text], input[type=url] { font:inherit; font-size:16px; padding:8px 10px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--text); flex:1; max-width:62%; }
+  input[type=text] { font:inherit; font-size:16px; padding:8px 10px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--text); flex:1; max-width:62%; }
   h2 { font-size:15px; margin:18px 0 8px; }
   #avisos { list-style:none; margin:0; padding:0; font-size:14px; }
   #avisos li { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin-bottom:6px; }
   #avisos small { color:var(--muted); display:block; }
-  #avisos a { color:var(--accent); }
+  #avisos img { width:100%; max-width:320px; border-radius:6px; margin-top:6px; display:block; }
   .nota { font-size:12px; color:var(--muted); }
 </style>
 </head>
@@ -45,41 +43,34 @@
 <main>
   <div class="visor">
     <video id="video" playsinline autoplay muted></video>
-    <img id="foto" alt="Última foto de la cámara">
     <div id="vacio">Pulsa «Conectar» para ver la cámara.</div>
-    <div id="insignia"></div>
+    <div id="insignia">● EN DIRECTO</div>
   </div>
   <div id="camEstado"></div>
 
   <div class="fila">
     <button id="btnConectar" class="prim">Conectar</button>
     <button id="btnSonido" disabled>Activar sonido</button>
-    <button id="btnSeguir" style="display:none">Seguir viendo</button>
   </div>
 
   <h2>Controlar la cámara</h2>
   <div class="fila">
-    <button data-cmd="armar">Armar</button>
-    <button data-cmd="desarmar">Desarmar</button>
-    <button data-cmd="flash">Flash</button>
-    <button data-cmd="sinflash">Sin flash</button>
-    <button data-cmd="estado">Estado</button>
+    <button data-cmd="armar" disabled>Armar</button>
+    <button data-cmd="desarmar" disabled>Desarmar</button>
+    <button data-cmd="foto" disabled>Foto</button>
+    <button data-cmd="flash" disabled>Flash</button>
+    <button data-cmd="sinflash" disabled>Sin flash</button>
   </div>
-  <p class="nota">Las órdenes necesitan que en el teléfono-cámara esté activado «Control a distancia». La respuesta aparece abajo y como notificación en la app ntfy.</p>
 
   <div class="ajustes">
-    <label>Canal <input id="canal" type="text" autocomplete="off" spellcheck="false"></label>
+    <label>ID de la cámara <input id="camId" type="text" autocomplete="off" spellcheck="false"></label>
     <label>PIN <input id="pin" type="text" inputmode="numeric" autocomplete="off" placeholder="si lo configuraste"></label>
-    <details class="nota">
-      <summary>Servidor</summary>
-      <label>Servidor ntfy <input id="server" type="url" value="https://ntfy.sh"></label>
-    </details>
   </div>
 
-  <h2>Últimos avisos</h2>
-  <ul id="avisos"><li class="nota">Aparecerán aquí mientras estés conectado.</li></ul>
+  <h2>Avisos y respuestas</h2>
+  <ul id="avisos"><li class="nota">Mientras estés conectado, aquí aparecen las alarmas y las respuestas de la cámara.</li></ul>
 
-  <p class="nota">El video va directamente del teléfono-cámara a este teléfono. Si la red no permite la conexión directa, verás una foto nueva cada 10 segundos.</p>
+  <p class="nota">El video va directamente del teléfono-cámara a este teléfono. La página del teléfono-cámara tiene que estar abierta, con «Permitir ver en directo» activado.</p>
 </main>
 
 <script src="rtc-comun.js"></script>
@@ -87,203 +78,128 @@
 {
   const $ = id => document.getElementById(id);
   const video = $('video');
-  let pc = null, sse = null, sseAvisos = null, sesion = null, temporizador = null, intervaloFotos = null, fotosPedidas = 0, wakeLock = null;
+  let peer = null, conn = null, temporizador = null, wakeLock = null, conectado = false;
 
-  // Configuración: primero la del enlace (QR), luego la guardada
+  // Ajustes: primero los del enlace (QR), luego los guardados en este teléfono
   const params = new URLSearchParams(location.search);
   let guardado = {};
-  try { guardado = JSON.parse(localStorage.getItem('camara-visor')) || {}; } catch {}
-  $('canal').value = params.get('c') || guardado.canal || '';
-  $('server').value = params.get('s') || guardado.server || 'https://ntfy.sh';
-  if (guardado.canal === $('canal').value) $('pin').value = guardado.pin || '';
-  function guardar() {
-    try { localStorage.setItem('camara-visor', JSON.stringify({ canal: $('canal').value.trim(), pin: $('pin').value.trim(), server: $('server').value.trim() })); } catch {}
-  }
+  try { guardado = JSON.parse(localStorage.getItem('camara-visor2')) || {}; } catch {}
+  $('camId').value = params.get('id') || guardado.camId || '';
+  if (guardado.camId === $('camId').value) $('pin').value = guardado.pin || '';
+  const guardar = () => { try { localStorage.setItem('camara-visor2', JSON.stringify({ camId: $('camId').value.trim(), pin: $('pin').value.trim() })); } catch {} };
 
-  const servidor = () => ($('server').value.trim() || 'https://ntfy.sh').replace(/\/+$/, '');
-  const canalUrl = () => servidor() + '/' + encodeURIComponent($('canal').value.trim());
-  const rtcUrl = () => canalUrl() + '-directo';
-  const pin = () => $('pin').value.trim();
-
-  function estado(txt, cls = '') { $('estado').textContent = txt; $('estado').className = cls; }
-  function insignia(txt) { $('insignia').textContent = txt; $('insignia').classList.toggle('on', !!txt); }
-  function camEstado(e) { if (e) $('camEstado').textContent = 'Cámara: ' + e; }
+  const estado = (txt, cls = '') => { $('estado').textContent = txt; $('estado').className = cls; };
+  const camEstado = e => { if (e) $('camEstado').textContent = 'Cámara: ' + e; };
+  const vacio = txt => { $('vacio').textContent = txt; $('vacio').style.display = txt ? '' : 'none'; };
+  const botones = on => document.querySelectorAll('[data-cmd]').forEach(b => (b.disabled = !on));
 
   async function conectar() {
-    if (!$('canal').value.trim()) { estado('Falta el canal', 'mal'); return; }
+    const id = $('camId').value.trim();
+    if (!id) return estado('Falta el ID de la cámara', 'mal');
     desconectar();
     guardar();
-    sesion = idAleatorio();
+    conectado = true;
     $('btnConectar').textContent = 'Desconectar';
-    $('vacio').textContent = 'Conectando con la cámara…';
-    estado('Conectando…');
+    estado('Conectando…'); vacio('Conectando con la cámara…');
     pedirWakeLock();
-    try {
-      sse = new EventSource(rtcUrl() + '/sse');
-      await new Promise((ok, mal) => {
-        const t = setTimeout(() => mal(new Error('sin conexión con ntfy')), 10000);
-        sse.onopen = () => { clearTimeout(t); ok(); };
-      });
-      sse.onmessage = recibir;
-      escucharAvisos();
-
-      pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
-      pc.addTransceiver('video', { direction: 'recvonly' });
-      pc.addTransceiver('audio', { direction: 'recvonly' });
-      const directo = new MediaStream();
-      pc.ontrack = e => {
-        directo.addTrack(e.track);
-        video.srcObject = directo;
+    try { await cargarPeerJS(); } catch (e) { return fallo('No se pudo cargar el visor: revisa la conexión a internet.'); }
+    if (!conectado) return;
+    peer = new Peer(opcionesPeer());
+    peer.on('error', e => {
+      if (e.type === 'peer-unavailable') fallo('La cámara no está disponible. Comprueba que su página está abierta y que «Permitir ver en directo» está activado.');
+      else if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type)) fallo('Sin conexión con el servicio del visor. Revisa tu internet e inténtalo de nuevo.');
+      else fallo('Error: ' + (e.message || e.type));
+    });
+    peer.on('open', () => {
+      conn = peer.connect(id, { reliable: true, metadata: { pin: $('pin').value.trim() } });
+      conn.on('data', recibir);
+      conn.on('close', () => { if (conectado) fallo('La cámara cerró la conexión.'); });
+      temporizador = setTimeout(() => fallo('La cámara no responde. Comprueba que su página está abierta y con «Permitir ver en directo» activado.'), 20000);
+    });
+    // La cámara nos llama con su video una vez aceptada la conexión
+    peer.on('call', call => {
+      call.answer();
+      call.on('stream', s => {
+        clearTimeout(temporizador);
+        video.srcObject = s;
         video.play().catch(() => {});
-        if (e.track.kind === 'audio') $('btnSonido').disabled = false;
-      };
-      pc.onconnectionstatechange = () => {
-        if (!pc) return;
-        const s = pc.connectionState;
-        if (s === 'connected') {
-          clearTimeout(temporizador);
-          estado('En directo', 'ok'); insignia('● EN DIRECTO');
-          $('vacio').style.display = 'none'; $('foto').style.display = 'none';
-        } else if (s === 'disconnected') {
-          estado('Conexión inestable…');
-        } else if (s === 'failed') {
-          pasarAFotos('No se pudo mantener la conexión directa');
-        }
-      };
-      await pc.setLocalDescription(await pc.createOffer());
-      await esperarICE(pc);
-      await publicarNtfy(rtcUrl(), { t: 'offer', id: sesion, pin: pin(), sdp: await empaquetar(pc.localDescription.sdp) });
-      estado('Esperando a la cámara…');
-      temporizador = setTimeout(() => {
-        fallo('La cámara no responde. Comprueba que la página está abierta en el teléfono-cámara y que «Permitir ver en directo» está activado.');
-      }, 15000);
-    } catch (e) {
-      fallo('No se pudo conectar: ' + e.message);
-    }
+        $('btnSonido').disabled = !s.getAudioTracks().length;
+        estado('En directo', 'ok'); vacio(''); $('insignia').classList.add('on');
+      });
+      call.on('close', () => { if (conectado) fallo('Se cortó el video en directo.'); });
+      call.peerConnection?.addEventListener('connectionstatechange', () => {
+        const s = call.peerConnection.connectionState;
+        if (s === 'disconnected') estado('Conexión inestable…');
+        if (s === 'connected') estado('En directo', 'ok');
+        if (s === 'failed') fallo('La red no permite la conexión directa entre los dos teléfonos. Prueba con otra red (wifi o datos).');
+      });
+    });
   }
 
-  async function recibir(e) {
-    let m, d;
-    try { m = JSON.parse(e.data); } catch { return; }
-    if (m.event !== 'message') return;
-    try { d = JSON.parse(await textoMensaje(m)); } catch { return; }
-    if (!d || d.id !== sesion) return;
-    if (d.t === 'error') return fallo(d.msg || 'La cámara rechazó la conexión');
-    if (d.t === 'answer' && pc) {
+  function recibir(d) {
+    if (!d || typeof d !== 'object') return;
+    camEstado(d.estado);
+    if (d.t === 'hola') {
+      if (!d.ok) return fallo(d.msg || 'La cámara rechazó la conexión');
       clearTimeout(temporizador);
-      camEstado(d.estado);
-      estado('Estableciendo conexión directa…');
-      try { await pc.setRemoteDescription({ type: 'answer', sdp: await desempaquetar(d.sdp) }); }
-      catch (err) { return pasarAFotos('Respuesta de la cámara no válida'); }
-      temporizador = setTimeout(() => {
-        if (pc && pc.connectionState !== 'connected') pasarAFotos('La red no permite la conexión directa');
-      }, 15000);
+      estado('Recibiendo video…'); vacio('Recibiendo video…'); botones(true);
+      temporizador = setTimeout(() => fallo('No llega el video: la red no permite la conexión directa entre los dos teléfonos. Prueba con otra red (wifi o datos).'), 20000);
     }
-    if (d.t === 'foto' && m.attachment) {
-      $('foto').src = m.attachment.url;
-      $('foto').style.display = 'block'; $('vacio').style.display = 'none';
-      camEstado(d.estado);
-      insignia('FOTO · ' + new Date().toLocaleTimeString());
-      if (!/Fotos/.test($('estado').textContent)) estado('Fotos cada 10 s', 'ok');
-    }
+    if (d.t === 'aviso' || d.t === 'respuesta') agregarAviso(d, d.t === 'aviso');
   }
 
-  // Respaldo: pedir una foto cada 10 s durante 5 minutos
-  function pasarAFotos(motivo) {
-    clearTimeout(temporizador);
-    if (pc) { pc.close(); pc = null; }
-    video.srcObject = null; $('btnSonido').disabled = true;
-    estado('Fotos cada 10 s', 'ok');
-    $('vacio').textContent = motivo + '. Pidiendo fotos…';
-    $('vacio').style.display = '';
-    insignia('');
-    fotosPedidas = 0;
-    pedirFoto();
-    clearInterval(intervaloFotos);
-    intervaloFotos = setInterval(pedirFoto, 10000);
-  }
-  function pedirFoto() {
-    if (fotosPedidas >= 30) {
-      clearInterval(intervaloFotos); intervaloFotos = null;
-      estado('En pausa'); $('btnSeguir').style.display = '';
-      return;
+  function agregarAviso(d, urgente) {
+    const lista = $('avisos');
+    if (lista.querySelector('.nota')) lista.innerHTML = '';
+    const li = document.createElement('li');
+    const t = document.createElement('b'); t.textContent = (urgente ? '¡Alarma! ' : '') + (d.titulo || '');
+    const sub = document.createElement('small'); sub.textContent = new Date().toLocaleTimeString() + (d.mensaje ? ' · ' + d.mensaje : '');
+    li.append(t, sub);
+    if (typeof d.foto === 'string' && d.foto.startsWith('data:image/')) {
+      const img = document.createElement('img'); img.src = d.foto; img.alt = 'Foto de la cámara';
+      li.append(img);
     }
-    fotosPedidas++;
-    publicarNtfy(rtcUrl(), { t: 'foto?', id: sesion, pin: pin() }).catch(e => estado('Error: ' + e.message, 'mal'));
+    lista.prepend(li);
+    while (lista.children.length > 20) lista.lastChild.remove();
+    if (urgente && navigator.vibrate) navigator.vibrate([300, 100, 300]);
   }
-  $('btnSeguir').onclick = () => { $('btnSeguir').style.display = 'none'; pasarAFotos('Viendo fotos'); };
 
   function fallo(msg) {
     desconectar();
-    estado('Error', 'mal');
-    $('vacio').textContent = msg; $('vacio').style.display = '';
+    estado('Error', 'mal'); vacio(msg);
   }
   function desconectar() {
-    clearTimeout(temporizador); clearInterval(intervaloFotos); intervaloFotos = null;
-    if (pc) { pc.close(); pc = null; }
-    if (sse) { sse.close(); sse = null; }
-    if (sseAvisos) { sseAvisos.close(); sseAvisos = null; }
-    sesion = null;
+    conectado = false;
+    clearTimeout(temporizador);
+    if (conn) { conn.close(); conn = null; }
+    if (peer) { peer.destroy(); peer = null; }
     video.srcObject = null; video.muted = true;
     $('btnSonido').disabled = true; $('btnSonido').textContent = 'Activar sonido';
-    $('foto').style.display = 'none'; $('vacio').style.display = ''; $('vacio').textContent = 'Pulsa «Conectar» para ver la cámara.';
-    $('btnSeguir').style.display = 'none';
+    $('insignia').classList.remove('on'); botones(false);
     $('btnConectar').textContent = 'Conectar';
-    insignia(''); estado('Desconectado');
+    estado('Desconectado'); vacio('Pulsa «Conectar» para ver la cámara.');
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
   }
-  $('btnConectar').onclick = () => (sesion ? desconectar() : conectar());
+  $('btnConectar').onclick = () => (conectado ? desconectar() : conectar());
   $('btnSonido').onclick = () => {
     video.muted = !video.muted;
     video.play().catch(() => {});
     $('btnSonido').textContent = video.muted ? 'Activar sonido' : 'Silenciar';
   };
+  for (const b of document.querySelectorAll('[data-cmd]')) {
+    b.onclick = () => {
+      if (!conn?.open) return;
+      conn.send({ t: 'cmd', cmd: b.dataset.cmd });
+      b.disabled = true; setTimeout(() => { if (conn?.open) b.disabled = false; }, 1500);
+    };
+  }
 
   async function pedirWakeLock() {
     try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch {}
   }
-  document.addEventListener('visibilitychange', () => { if (sesion && document.visibilityState === 'visible') pedirWakeLock(); });
+  document.addEventListener('visibilitychange', () => { if (conectado && document.visibilityState === 'visible') pedirWakeLock(); });
 
-  // Órdenes a la cámara por el canal principal (las mismas que desde la app ntfy)
-  for (const b of document.querySelectorAll('[data-cmd]')) {
-    b.onclick = async () => {
-      if (!$('canal').value.trim()) return estado('Falta el canal', 'mal');
-      guardar();
-      if (!sseAvisos) escucharAvisos();
-      try {
-        const r = await fetch(canalUrl(), { method: 'PUT', body: b.dataset.cmd + (pin() ? ' ' + pin() : '') });
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        b.disabled = true; setTimeout(() => (b.disabled = false), 2000);
-      } catch (e) { estado('No se pudo enviar la orden', 'mal'); }
-    };
-  }
-
-  // Avisos y respuestas de la cámara (los mensajes con título que publica la cámara)
-  function escucharAvisos() {
-    if (sseAvisos) sseAvisos.close();
-    sseAvisos = new EventSource(canalUrl() + '/sse');
-    sseAvisos.onmessage = e => {
-      let m;
-      try { m = JSON.parse(e.data); } catch { return; }
-      if (m.event !== 'message' || !m.title) return;
-      const li = document.createElement('li');
-      const t = document.createElement('b'); t.textContent = m.title;
-      const sub = document.createElement('small');
-      sub.textContent = new Date(m.time * 1000).toLocaleTimeString() + (m.message && !/^You received a file/.test(m.message) ? ' · ' + m.message : '');
-      li.append(t, sub);
-      if (m.attachment?.url) {
-        const a = document.createElement('a'); a.href = m.attachment.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Ver foto';
-        li.append(a);
-      }
-      const lista = $('avisos');
-      if (lista.querySelector('.nota')) lista.innerHTML = '';
-      lista.prepend(li);
-      while (lista.children.length > 20) lista.lastChild.remove();
-      if (/Estado|armada|desarmada|Flash|flash/i.test(m.title)) camEstado(m.title + (m.message ? ' · ' + m.message : ''));
-    };
-  }
-
-  if ($('canal').value.trim() && params.get('c')) estado('Listo: pulsa Conectar');
+  if ($('camId').value && params.get('id')) estado('Listo: pulsa Conectar');
 }
 </script>
 </body>
