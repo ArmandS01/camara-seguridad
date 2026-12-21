@@ -44,6 +44,7 @@
   #log { font:12px ui-monospace,monospace; color:var(--muted); max-height:160px; overflow:auto; background:var(--panel); border-radius:8px; padding:8px; white-space:pre-wrap; }
   .nota { font-size:12px; color:var(--muted); }
   canvas { display:none; }
+  .visor canvas.capa { display:block; position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 </style>
 </head>
 <body>
@@ -57,6 +58,7 @@
     <div id="reloj"></div>
     <div id="rec">● REC</div>
     <div id="luz"></div>
+    <canvas id="parkCapa" class="capa"></canvas>
   </div>
   <div id="medidor"><div id="barra"></div><div id="umbralMarca"></div></div>
   <div class="nota">Nivel de movimiento (la línea roja es el umbral de alarma)</div>
@@ -143,6 +145,30 @@
   <div id="qrCaja">
     <div id="qr"></div>
     <div id="qrTexto"></div>
+  </div>
+
+  <h2>Modo estacionamiento (PD Park)</h2>
+  <div class="ajustes">
+    <label>Contar autos y motos que entran <input id="parkOn" type="checkbox"></label>
+    <label>Línea de conteo
+      <select id="parkEje">
+        <option value="h">Horizontal</option>
+        <option value="v">Vertical</option>
+      </select></label>
+    <label>Posición de la línea <input id="parkPos" type="range" min="10" max="90" value="50"></label>
+    <label>Sentido de entrada
+      <select id="parkDir">
+        <option value="1">Entran hacia abajo ↓</option>
+        <option value="-1">Entran hacia arriba ↑</option>
+      </select></label>
+    <label>Avisarme por Telegram si una entrada no se registra en PD Park <input id="parkTg" type="checkbox" checked></label>
+    <div class="fila" style="margin:8px 0 4px">
+      <button id="btnQRPark">QR para vincular con PD Park</button>
+      <button id="btnParkCero">Poner en cero</button>
+    </div>
+    <div class="nota" id="parkEstado">Modo estacionamiento desactivado.</div>
+    <div class="nota" id="parkCuenta" style="font-weight:600;color:var(--text)"></div>
+    <p class="nota">Coloca el teléfono fijo, apuntando a la entrada, y mueve la línea amarilla para que los vehículos la crucen. Cada auto o moto que la cruza en el sentido de la flecha cuenta como una entrada y se envía, con su foto, a PD Park (en PD Park: Ajustes › Cámara de entrada › Escanear el QR). Si en PD Park no se registra su boleto, ahí aparece un aviso. Si cambias el ID de la cámara («Nuevo ID»), hay que volver a vincular PD Park.</p>
   </div>
 
   <h2>Eventos detectados <button id="btnBorrar" style="font-size:12px;padding:4px 8px;margin-left:8px">Borrar</button></h2>
@@ -446,7 +472,7 @@ function captura(cajas = [], guardar = true) {
 }
 
 // ---- Configuración guardada en este teléfono ----
-const cfgIds = ['espacioAvisos', 'tgToken', 'tgOn', 'tgVideo', 'ctlOn', 'visorOn', 'hablarOn', 'pin', 'camId', 'flash', 'nocturno', 'audio'];
+const cfgIds = ['espacioAvisos', 'tgToken', 'tgOn', 'tgVideo', 'ctlOn', 'visorOn', 'hablarOn', 'pin', 'camId', 'flash', 'nocturno', 'audio', 'parkOn', 'parkEje', 'parkPos', 'parkDir', 'parkTg'];
 const tg = { chat: null, bot: null };   // cuenta de Telegram vinculada y usuario del bot
 function v(e) { return e.type === 'checkbox' ? e.checked : e.value.trim(); }
 function guardarCfg() {
@@ -624,12 +650,13 @@ function visorUrl() {
 }
 async function iniciarPeer() {
   cerrarPeer();
-  if (!$('visorOn').checked) return visorMsg('Visor en directo desactivado.');
-  visorMsg('Conectando con el servicio del visor…');
+  const usarPeer = () => $('visorOn').checked || $('parkOn').checked;
+  if (!usarPeer()) return visorMsg('Visor en directo desactivado.');
+  visorMsg($('visorOn').checked ? 'Conectando con el servicio del visor…' : 'Visor en directo desactivado (conexión lista para PD Park).');
   try { await cargarPeerJS(); } catch (e) { return visorMsg('No se pudo cargar el visor (sin conexión).', true); }
-  if (!$('visorOn').checked || peer) return;
+  if (!usarPeer() || peer) return;
   const p = peer = new Peer($('camId').value, opcionesPeer());
-  p.on('open', () => visorMsg(`Lista: escanea «QR para ver en directo». ${visores.size ? visores.size + ' viendo.' : ''}`));
+  p.on('open', () => { if ($('visorOn').checked) visorMsg(`Lista: escanea «QR para ver en directo». ${visores.size ? visores.size + ' viendo.' : ''}`); });
   p.on('disconnected', () => {
     if (p.destroyed) return;
     visorMsg('Reconectando con el servicio del visor…', true);
@@ -640,7 +667,11 @@ async function iniciarPeer() {
     else if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type)) visorMsg('Sin conexión con el servicio del visor, reintentando…', true);
     else if (e.type !== 'peer-unavailable') log('Visor: ' + (e.message || e.type));
   });
-  p.on('connection', conn => atenderVisor(conn));
+  p.on('connection', conn => {
+    if (conn.metadata?.tipo === 'pdpark') return typeof atenderPark === 'function' ? atenderPark(conn) : conn.close();
+    if (!$('visorOn').checked) { conn.on('open', () => { conn.send({ t: 'hola', ok: false, msg: 'El visor en directo está desactivado en la cámara' }); setTimeout(() => conn.close(), 1000); }); return; }
+    atenderVisor(conn);
+  });
   p.on('call', call => recibirVoz(call));
 }
 function atenderVisor(conn) {
@@ -773,8 +804,10 @@ async function orden(cmd, responder) {
 
   let qrModo = null, qrLib = null;
   async function dibujarQR() {
-    const url = qrModo === 'visor' ? visorUrl() : 'https://t.me/' + tg.bot;
-    $('qrTexto').textContent = qrModo === 'visor'
+    const url = qrModo === 'visor' ? visorUrl() : qrModo === 'park' ? parkCodigo() : 'https://t.me/' + tg.bot;
+    $('qrTexto').textContent = qrModo === 'park'
+      ? 'En PD Park: Ajustes › Cámara de entrada › «Escanear el QR del teléfono cámara». O pega este código: ' + parkCodigo()
+      : qrModo === 'visor'
       ? 'Escanéalo con tu teléfono personal para ver esta cámara en directo' + ($('pin').value.trim() ? ' (te pedirá el PIN)' : '') + '.'
       : `Escanéalo con tu teléfono personal para abrir tu bot @${tg.bot} en Telegram y pulsar Iniciar.`;
     try {
@@ -791,7 +824,8 @@ async function orden(cmd, responder) {
     if (modo === 'bot' && !tg.bot) return tgMsg('Primero pega el token y pulsa «Conectar bot».', true);
     qrModo = qrModo === modo ? null : modo;
     $('qrCaja').classList.toggle('on', !!qrModo);
-    $(modo === 'bot' ? 'tgEstado' : 'visorEstado').before($('qrCaja'));
+    $(modo === 'bot' ? 'tgEstado' : modo === 'park' ? 'parkEstado' : 'visorEstado').before($('qrCaja'));
+    $('btnQRPark').textContent = qrModo === 'park' ? 'Ocultar QR' : 'QR para vincular con PD Park';
     $('btnQRBot').textContent = qrModo === 'bot' ? 'Ocultar QR' : 'QR de tu bot';
     $('btnQRVisor').textContent = qrModo === 'visor' ? 'Ocultar QR' : 'QR para ver en directo';
     if (modo === 'visor' && qrModo && !$('visorOn').checked) { $('visorOn').checked = true; guardarCfg(); iniciarPeer(); }
@@ -799,11 +833,12 @@ async function orden(cmd, responder) {
   };
   $('btnQRBot').onclick = () => mostrarQR('bot');
   $('btnQRVisor').onclick = () => mostrarQR('visor');
+  $('btnQRPark').onclick = () => mostrarQR('park');
 
   for (const i of cfgIds) $(i).addEventListener('change', () => {
     if (i === 'tgToken') { tg.bot = null; tg.chat = null; tgGen++; pintarTg(); }
     guardarCfg();
-    if (i === 'visorOn') iniciarPeer();
+    if (i === 'visorOn' || i === 'parkOn') iniciarPeer();
     if (i === 'ctlOn' && $('ctlOn').checked) sondearTg();
     if (i === 'ctlOn' && !$('ctlOn').checked) tgGen++;
     if (qrModo) dibujarQR();
@@ -837,8 +872,8 @@ async function orden(cmd, responder) {
   };
   $('btnNuevoId').onclick = () => {
     $('camId').value = 'cam-' + idAleatorio(16); guardarCfg();
-    if ($('visorOn').checked) iniciarPeer();
-    if (qrModo === 'visor') dibujarQR();
+    if ($('visorOn').checked || $('parkOn').checked) iniciarPeer();
+    if (qrModo === 'visor' || qrModo === 'park') dibujarQR();
     log('Nuevo ID de cámara: los visores tendrán que escanear el QR de nuevo');
   };
 
@@ -887,5 +922,6 @@ function pitido() {
   o.start(); o.stop(audioCtx.currentTime + 1.2);
 }
 </script>
+<script src="estacionamiento.js"></script>
 </body>
 </html>

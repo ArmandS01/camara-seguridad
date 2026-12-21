@@ -30,3 +30,13 @@ Cada alarma llega con foto, el video del aviso y botones para desarmar, pedir ot
 Activa «Permitir ver en directo» y escanea «QR para ver en directo» con tu teléfono personal. Se abre `ver.html`, con video y audio en directo, botones para armar, desarmar, pedir foto y controlar el flash, y la lista de alarmas. El video va directo de un teléfono a otro (WebRTC); el servicio público de PeerJS solo sirve para que los dos teléfonos se encuentren. Puedes proteger el visor con un PIN.
 
 **Hablar (audio en los dos sentidos):** en el visor, «Hablar» usa el micrófono de tu teléfono y tu voz sale por el altavoz del teléfono-cámara. Se puede desactivar en la cámara con «Permitir hablar desde el visor».
+
+## Modo estacionamiento (PD Park)
+
+Cuenta los autos y motos que entran a un estacionamiento y avisa en PD Park cuando uno no se registra.
+
+1. En la cámara, activa «Contar autos y motos que entran». Coloca el teléfono fijo apuntando a la entrada y mueve la línea amarilla (horizontal o vertical) para que los vehículos la crucen. La flecha marca el sentido de entrada: lo que cruza en sentido contrario (salidas) no se cuenta.
+2. Pulsa «QR para vincular con PD Park». En PD Park ve a Ajustes › Cámara de entrada › «Escanear el QR del teléfono cámara» (o pega el código que aparece debajo del QR).
+3. Cada vehículo que entra llega a PD Park con su foto. Si en 5 minutos (se puede cambiar en PD Park) no se registra un boleto del mismo tipo (auto o moto), PD Park muestra «Vehículo sin boleto» con la foto y los botones «Registrar ahora» y «Falsa alarma». Si el bot de Telegram está vinculado, la cámara también te avisa por Telegram.
+
+La conexión es directa entre los dos teléfonos (PeerJS), sin nube. Si PD Park está desconectado, las entradas se guardan en la cámara y se envían en cuanto se conecta. La detección usa la misma IA del modo «solo personas» (COCO-SSD: car, truck y bus cuentan como auto; motorcycle como moto). Si cambias el ID de la cámara («Nuevo ID»), hay que volver a vincular PD Park.
