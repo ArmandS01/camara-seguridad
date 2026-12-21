@@ -10,7 +10,7 @@ Por defecto, la alarma solo se dispara si la IA (TensorFlow.js con el modelo COC
 
 ## Flash y poca luz
 
-- **Flash:** apagado, automático si está oscuro (mientras está armada), solo al detectar movimiento, o siempre encendido. Funciona en navegadores y cámaras que permiten controlar la linterna (p. ej. Chrome en Android con la cámara trasera). También se controla a distancia con las órdenes `flash` y `sinflash`.
+- **Flash:** se apaga siempre al apagar la cámara o cerrar la página. Modos: apagado, automático si está oscuro (mientras está armada), solo al detectar movimiento, o siempre encendido. Funciona en navegadores y cámaras que permiten controlar la linterna (p. ej. Chrome en Android con la cámara trasera). También se controla a distancia con las órdenes `flash` y `sinflash`.
 - **Mejorar imagen con poca luz:** amplifica el brillo para detectar movimiento, para la IA y en las fotos, y reduce el ruido promediando píxeles.
 
 ## Audio
@@ -28,3 +28,5 @@ Cada alarma llega con foto, el video del aviso y botones para desarmar, pedir ot
 ## Ver la cámara en directo
 
 Activa «Permitir ver en directo» y escanea «QR para ver en directo» con tu teléfono personal. Se abre `ver.html`, con video y audio en directo, botones para armar, desarmar, pedir foto y controlar el flash, y la lista de alarmas. El video va directo de un teléfono a otro (WebRTC); el servicio público de PeerJS solo sirve para que los dos teléfonos se encuentren. Puedes proteger el visor con un PIN.
+
+**Hablar (audio en los dos sentidos):** en el visor, «Hablar» usa el micrófono de tu teléfono y tu voz sale por el altavoz del teléfono-cámara. Se puede desactivar en la cámara con «Permitir hablar desde el visor».

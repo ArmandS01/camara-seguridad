@@ -28,6 +28,7 @@
   .ajustes label { display:flex; justify-content:space-between; align-items:center; gap:12px; font-size:14px; padding:6px 0; }
   input[type=text] { font:inherit; font-size:16px; padding:8px 10px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--text); flex:1; max-width:62%; }
   h2 { font-size:15px; margin:18px 0 8px; }
+  button.hablando { background:var(--alert); border-color:var(--alert); color:#fff; }
   #avisos { list-style:none; margin:0; padding:0; font-size:14px; }
   #avisos li { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin-bottom:6px; }
   #avisos small { color:var(--muted); display:block; }
@@ -51,6 +52,7 @@
   <div class="fila">
     <button id="btnConectar" class="prim">Conectar</button>
     <button id="btnSonido" disabled>Activar sonido</button>
+    <button id="btnHablar" disabled>Hablar</button>
   </div>
 
   <h2>Controlar la cámara</h2>
@@ -70,6 +72,7 @@
   <h2>Avisos y respuestas</h2>
   <ul id="avisos"><li class="nota">Mientras estés conectado, aquí aparecen las alarmas y las respuestas de la cámara.</li></ul>
 
+  <p class="nota">«Hablar» usa el micrófono de este teléfono: tu voz sale por el altavoz del teléfono-cámara. Pulsa otra vez para dejar de hablar.</p>
   <p class="nota">El video va directamente del teléfono-cámara a este teléfono. La página del teléfono-cámara tiene que estar abierta, con «Permitir ver en directo» activado.</p>
 </main>
 
@@ -79,6 +82,7 @@
   const $ = id => document.getElementById(id);
   const video = $('video');
   let peer = null, conn = null, temporizador = null, wakeLock = null, conectado = false;
+  let micro = null, llamadaVoz = null, puedeHablar = false, camaraConAudio = true;
 
   // Ajustes: primero los del enlace (QR), luego los guardados en este teléfono
   const params = new URLSearchParams(location.search);
@@ -123,7 +127,16 @@
         clearTimeout(temporizador);
         video.srcObject = s;
         video.play().catch(() => {});
-        $('btnSonido').disabled = !s.getAudioTracks().length;
+        // La pista de sonido puede llegar un momento después que la de video
+        const revisarSonido = () => {
+          const hay = s.getAudioTracks().length > 0;
+          $('btnSonido').disabled = !hay;
+          if (!hay) $('btnSonido').textContent = camaraConAudio ? 'Esperando sonido…' : 'La cámara no envía sonido';
+          else if ($('btnSonido').textContent !== 'Silenciar') $('btnSonido').textContent = 'Activar sonido';
+        };
+        revisarSonido();
+        s.addEventListener('addtrack', revisarSonido);
+        setTimeout(revisarSonido, 3000);
         estado('En directo', 'ok'); vacio(''); $('insignia').classList.add('on');
       });
       call.on('close', () => { if (conectado) fallo('Se cortó el video en directo.'); });
@@ -143,6 +156,9 @@
       if (!d.ok) return fallo(d.msg || 'La cámara rechazó la conexión');
       clearTimeout(temporizador);
       estado('Recibiendo video…'); vacio('Recibiendo video…'); botones(true);
+      puedeHablar = !!d.hablar; camaraConAudio = d.audio !== false;
+      $('btnHablar').disabled = !puedeHablar;
+      $('btnHablar').title = puedeHablar ? '' : 'Activa «Permitir hablar desde el visor» en la cámara';
       temporizador = setTimeout(() => fallo('No llega el video: la red no permite la conexión directa entre los dos teléfonos. Prueba con otra red (wifi o datos).'), 20000);
     }
     if (d.t === 'aviso' || d.t === 'respuesta') agregarAviso(d, d.t === 'aviso');
@@ -169,7 +185,9 @@
     estado('Error', 'mal'); vacio(msg);
   }
   function desconectar() {
+    callarse();
     conectado = false;
+    $('btnHablar').disabled = true;
     clearTimeout(temporizador);
     if (conn) { conn.close(); conn = null; }
     if (peer) { peer.destroy(); peer = null; }
@@ -186,6 +204,33 @@
     video.play().catch(() => {});
     $('btnSonido').textContent = video.muted ? 'Activar sonido' : 'Silenciar';
   };
+  // Hablar: tu voz sale por el altavoz del teléfono-cámara
+  async function hablar() {
+    if (llamadaVoz) return callarse();
+    if (!peer || !conn?.open || !puedeHablar) return;
+    try {
+      micro = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    } catch (e) {
+      estado('Sin permiso de micrófono', 'mal');
+      return;
+    }
+    llamadaVoz = peer.call($('camId').value.trim(), micro, { metadata: { tipo: 'voz' } });
+    llamadaVoz.on('close', callarse);
+    llamadaVoz.on('error', callarse);
+    $('btnHablar').textContent = 'Dejar de hablar'; $('btnHablar').classList.add('hablando');
+    // Para conversar, se activa también el sonido de la cámara
+    if (video.muted && !$('btnSonido').disabled) $('btnSonido').click();
+  }
+  function callarse() {
+    const c = llamadaVoz;
+    llamadaVoz = null;
+    c?.close();
+    micro?.getTracks().forEach(t => t.stop());
+    micro = null;
+    $('btnHablar').textContent = 'Hablar'; $('btnHablar').classList.remove('hablando');
+  }
+  $('btnHablar').onclick = hablar;
+
   for (const b of document.querySelectorAll('[data-cmd]')) {
     b.onclick = () => {
       if (!conn?.open) return;

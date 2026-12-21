@@ -129,6 +129,7 @@
   <h2>Ver en directo desde otro teléfono</h2>
   <div class="ajustes">
     <label>Permitir ver en directo <input id="visorOn" type="checkbox"></label>
+    <label>Permitir hablar desde el visor (audio en los dos sentidos) <input id="hablarOn" type="checkbox" checked></label>
     <label>PIN del visor (opcional) <input id="pin" type="text" inputmode="numeric" autocomplete="off" style="width:7em"></label>
     <label>ID de esta cámara <input id="camId" type="text" readonly style="flex:1;max-width:60%"></label>
     <div class="fila" style="margin:8px 0 4px">
@@ -152,6 +153,7 @@
   <p class="nota">Consejo: conecta el teléfono al cargador, colócalo fijo y abre esta página por HTTPS (o como archivo local) para que el navegador permita usar la cámara. La pantalla se mantiene encendida mientras la cámara está activa (si el navegador lo admite). La detección se hace en el propio teléfono. Solo salen del teléfono los avisos que mandas a tu Telegram y el video en directo, que va directo al teléfono que lo ve.</p>
 </main>
 <canvas id="cv"></canvas>
+<audio id="vozVisor" autoplay playsinline></audio>
 <script src="rtc-comun.js"></script>
 
 <script>
@@ -182,9 +184,10 @@ setInterval(() => { $('reloj').textContent = new Date().toLocaleString(); }, 100
 
 async function encender() {
   try {
-    apagar(true);
+    await apagar(true);
     const vid = { facingMode: $('selCamara').value, width: { ideal: 1280 }, height: { ideal: 720 } };
-    const aud = { echoCancellation: false, noiseSuppression: false, autoGainControl: true };
+    // Cancelación de eco activada: evita que la voz que llega desde el visor vuelva por el micrófono
+    const aud = { echoCancellation: true, noiseSuppression: false, autoGainControl: true };
     if ($('audio').checked) {
       try { stream = await navigator.mediaDevices.getUserMedia({ video: vid, audio: aud }); }
       catch (e) {
@@ -207,8 +210,15 @@ async function encender() {
     alert('No se pudo acceder a la cámara. Revisa los permisos y que la página se abra por HTTPS.');
   }
 }
-function apagar(reinicio) {
-  if (stream) stream.getTracks().forEach(t => t.stop());
+async function apagar(reinicio) {
+  const s = stream;
+  stream = null;   // primero: así nada vuelve a encender el flash mientras se apaga
+  if (s) {
+    // Algunos teléfonos dejan la linterna encendida al cerrar la cámara: se apaga antes de cerrarla
+    const t = s.getVideoTracks()[0];
+    try { if (flashOn || t?.getCapabilities?.().torch) await t.applyConstraints({ advanced: [{ torch: false }] }); } catch {}
+    s.getTracks().forEach(t => t.stop());
+  }
   if (!reinicio && typeof cerrarVisores === 'function') cerrarVisores();
   stream = null; prev = null; flashOn = false; desarmar(true);
   if (typeof infoFlash === 'function') { infoFlash(); actualizarLuz(1); }
@@ -223,6 +233,11 @@ async function pedirWakeLock() {
 document.addEventListener('visibilitychange', () => { if (stream && document.visibilityState === 'visible') pedirWakeLock(); });
 
 $('btnCamara').onclick = () => stream ? (apagar(), log('Cámara apagada')) : encender();
+// Al cerrar la página o salir de ella, apagar la linterna
+addEventListener('pagehide', () => {
+  const t = stream?.getVideoTracks()[0];
+  if (t && flashOn) t.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {});
+});
 // Reinicia la cámara (p. ej. al cambiar de cámara o activar el audio) manteniendo la alarma armada
 async function reiniciar() {
   if (!stream) return;
@@ -431,7 +446,7 @@ function captura(cajas = [], guardar = true) {
 }
 
 // ---- Configuración guardada en este teléfono ----
-const cfgIds = ['espacioAvisos', 'tgToken', 'tgOn', 'tgVideo', 'ctlOn', 'visorOn', 'pin', 'camId', 'flash', 'nocturno', 'audio'];
+const cfgIds = ['espacioAvisos', 'tgToken', 'tgOn', 'tgVideo', 'ctlOn', 'visorOn', 'hablarOn', 'pin', 'camId', 'flash', 'nocturno', 'audio'];
 const tg = { chat: null, bot: null };   // cuenta de Telegram vinculada y usuario del bot
 function v(e) { return e.type === 'checkbox' ? e.checked : e.value.trim(); }
 function guardarCfg() {
@@ -626,6 +641,7 @@ async function iniciarPeer() {
     else if (e.type !== 'peer-unavailable') log('Visor: ' + (e.message || e.type));
   });
   p.on('connection', conn => atenderVisor(conn));
+  p.on('call', call => recibirVoz(call));
 }
 function atenderVisor(conn) {
   conn.on('open', async () => {
@@ -637,7 +653,7 @@ function atenderVisor(conn) {
     if (!stream) return rechazar('La cámara no se pudo encender');
     const vis = { conn, call: null };
     visores.set(conn.peer, vis);
-    conn.send({ t: 'hola', ok: true, estado: nombreEstado() });
+    conn.send({ t: 'hola', ok: true, estado: nombreEstado(), hablar: $('hablarOn').checked, audio: stream.getAudioTracks().length > 0 });
     vis.call = peer.call(conn.peer, stream);
     vis.call.on('close', () => { if (visores.get(conn.peer) === vis) vis.call = null; });
     log(`Visor en directo conectado (${visores.size} viendo)`);
@@ -652,11 +668,30 @@ function atenderVisor(conn) {
   conn.on('close', () => {
     const vis = visores.get(conn.peer);
     if (!vis) return;
-    vis.call?.close(); visores.delete(conn.peer);
+    vis.call?.close(); vis.voz?.close(); visores.delete(conn.peer);
     log('Visor en directo desconectado');
     if (peer?.open) visorMsg(visores.size ? `En directo: ${visores.size} viendo.` : 'Lista: escanea «QR para ver en directo».');
   });
   conn.on('error', () => {});
+}
+// Voz que llega desde un visor ya aceptado (con su PIN): se reproduce por el altavoz de la cámara
+function recibirVoz(call) {
+  const vis = visores.get(call.peer);
+  if (call.metadata?.tipo !== 'voz' || !vis || !$('hablarOn').checked) { call.close(); return; }
+  vis.voz?.close();
+  vis.voz = call;
+  call.answer();   // no se envía nada por esta llamada: el video y el sonido ya van por la otra
+  call.on('stream', s => {
+    const a = $('vozVisor');
+    a.srcObject = s; a.volume = 1;
+    a.play().catch(() => log('No se pudo reproducir la voz del visor: toca una vez la pantalla del teléfono-cámara'));
+    log('Te están hablando desde el visor');
+  });
+  call.on('close', () => {
+    if (vis.voz === call) vis.voz = null;
+    if (![...visores.values()].some(x => x.voz)) $('vozVisor').srcObject = null;
+    log('Fin de la voz del visor');
+  });
 }
 function difundirVisores(obj) {
   for (const { conn } of visores.values()) if (conn.open) conn.send({ ...obj, estado: nombreEstado() });
@@ -672,7 +707,7 @@ function actualizarVisores() {
   difundirVisores({ t: 'estado' });
 }
 function cerrarVisores() {
-  for (const { conn, call } of visores.values()) { call?.close(); conn.close(); }
+  for (const { conn, call, voz } of visores.values()) { call?.close(); voz?.close(); conn.close(); }
   if (visores.size) log('Visores en directo cerrados');
   visores.clear();
 }
@@ -704,7 +739,7 @@ async function orden(cmd, responder) {
     return armar(0, () => { responder('Cámara armada', 'Te avisaré si detecto a alguien'); difundirVisores({ t: 'estado' }); });
   }
   if (cmd === 'desarmar') { desarmar(); difundirVisores({ t: 'estado' }); return responder('Cámara desarmada', 'La alarma está desactivada'); }
-  if (cmd === 'apagar') { apagar(); log('Cámara apagada'); return responder('Cámara apagada', 'Sigo atento a tus órdenes mientras la página esté abierta'); }
+  if (cmd === 'apagar') { await apagar(); log('Cámara apagada'); return responder('Cámara apagada', 'Sigo atento a tus órdenes mientras la página esté abierta'); }
   if (cmd === 'encender') return responder(stream ? 'Cámara encendida' : 'No se pudo encender', `Cámara: ${nombreEstado()}`);
   if (cmd === 'flash' || cmd === 'sinflash') {
     $('flash').value = cmd === 'flash' ? 'siempre' : 'apagado'; flashHasta = 0; guardarCfg();
