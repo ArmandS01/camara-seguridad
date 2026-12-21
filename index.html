@@ -115,7 +115,7 @@
     <label>Enviar avisos con foto <input id="tgOn" type="checkbox" checked></label>
     <label>Enviar también el video del aviso <input id="tgVideo" type="checkbox" checked></label>
     <label>Aceptar órdenes desde Telegram <input id="ctlOn" type="checkbox" checked></label>
-    <label>Minutos mínimos entre avisos <input id="espacioAvisos" type="range" min="0.5" max="10" step="0.5" value="1"><span id="espacioAvisosVal">1</span></label>
+    <label>Minutos mínimos entre avisos <input id="espacioAvisos" type="range" min="0.5" max="10" step="0.5" value="0.5"><span id="espacioAvisosVal">0.5</span></label>
     <details class="nota" style="margin-top:8px">
       <summary>Cómo configurarlo (3 minutos, una sola vez)</summary>
       <ol>
@@ -477,7 +477,7 @@ const tg = { chat: null, bot: null };   // cuenta de Telegram vinculada y usuari
 function v(e) { return e.type === 'checkbox' ? e.checked : e.value.trim(); }
 function guardarCfg() {
   try {
-    localStorage.setItem('camara-cfg', JSON.stringify({ ...Object.fromEntries(cfgIds.map(i => [i, v($(i))])), tgChat: tg.chat, tgBot: tg.bot }));
+    localStorage.setItem('camara-cfg', JSON.stringify({ ...Object.fromEntries(cfgIds.map(i => [i, v($(i))])), tgChat: tg.chat, tgBot: tg.bot, av30: true }));
   } catch {}
 }
 const hora = () => new Date().toLocaleTimeString();
@@ -796,6 +796,8 @@ async function orden(cmd, responder) {
     const o = JSON.parse(localStorage.getItem('camara-ntfy')) || {};
     for (const k of ['espacioAvisos', 'flash', 'nocturno', 'audio']) if (k in o) c[k] = o[k];
   } catch {}
+  // Antes venía en 1 minuto entre avisos; ahora 30 s. Solo se cambia una vez y solo si seguía en 1 minuto.
+  if (!c.av30 && String(c.espacioAvisos) === '1') c.espacioAvisos = '0.5';
   for (const i of cfgIds) if (i in c) { if ($(i).type === 'checkbox') $(i).checked = c[i]; else $(i).value = c[i]; }
   for (const id of ['espacioAvisos', 'conf', 'sens']) $(id).dispatchEvent(new Event('input'));
   tg.chat = c.tgChat ?? null; tg.bot = c.tgBot ?? null;
