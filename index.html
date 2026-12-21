@@ -102,7 +102,7 @@
 
   <h2>Avisos y control por Telegram</h2>
   <div class="ajustes">
-    <label>Código del bot (token) <input id="tgToken" type="password" autocomplete="off" spellcheck="false" placeholder="123456789:AA…" style="flex:1;max-width:60%"></label>
+    <label>Código del bot (token) <input id="tgToken" type="password" autocomplete="off" spellcheck="false" placeholder="123456789:AA…" style="flex:1;max-width:60%"><button id="btnVerToken" type="button" style="padding:6px 10px">Ver</button></label>
     <div class="fila" style="margin:8px 0 4px">
       <button id="btnVincular">Conectar bot</button>
       <button id="btnPrueba">Enviar prueba</button>
@@ -454,7 +454,14 @@ async function miniatura(blob) {
 }
 
 // ---- Telegram: avisos con foto y video, y órdenes desde tu cuenta ----
-function tgToken() { return $('tgToken').value.trim(); }
+// Saca el token aunque se haya pegado con más texto del mensaje de @BotFather, espacios o saltos de línea
+function extraerToken(txt) {
+  txt = String(txt);
+  // Un token es: números, dos puntos y 35 letras/números. Primero tal cual; si no, quitando espacios y saltos de línea
+  const m = txt.match(/(?<![\w-])\d{6,12}:[A-Za-z0-9_-]{35}(?![\w-])/) || txt.replace(/\s+/g, '').match(/\d{6,12}:[A-Za-z0-9_-]{35}/);
+  return m ? m[0] : '';
+}
+function tgToken() { return extraerToken($('tgToken').value); }
 function tgListo() { return !!(tgToken() && tg.chat); }
 function tgMsg(t, mal) { $('tgEstado').textContent = t; $('tgEstado').style.color = mal ? 'var(--alert)' : ''; }
 function pintarTg() {
@@ -475,7 +482,7 @@ function tgForm(campos) {
 }
 async function tgApi(metodo, campos = {}) {
   const r = await fetch(`https://api.telegram.org/bot${tgToken()}/${metodo}`, { method: 'POST', body: tgForm(campos) });
-  const j = await r.json().catch(() => ({ ok: false, description: 'HTTP ' + r.status }));
+  const j = await r.json().catch(() => ({ ok: false, description: r.status === 400 || r.status === 404 ? 'Unauthorized' : 'HTTP ' + r.status }));
   if (!j.ok) throw new Error(j.description || 'HTTP ' + r.status);
   return j.result;
 }
@@ -763,7 +770,9 @@ async function orden(cmd, responder) {
     if (qrModo) dibujarQR();
   });
   $('btnVincular').onclick = async () => {
-    if (!tgToken()) return tgMsg('Pega primero el token que te dio @BotFather.', true);
+    if (!$('tgToken').value.trim()) return tgMsg('Pega primero el token que te dio @BotFather.', true);
+    if (!tgToken()) return tgMsg('Eso no parece un token. Debe ser como 123456789:AAH… (números, dos puntos y unas 35 letras). Cópialo otra vez del mensaje de @BotFather.', true);
+    $('tgToken').value = tgToken(); guardarCfg();
     tgMsg('Comprobando el token…');
     try {
       const yo = await tgApi('getMe');
@@ -773,6 +782,10 @@ async function orden(cmd, responder) {
     } catch (e) {
       tgMsg(/Unauthorized|Not Found/i.test(e.message) ? 'El token no es válido: cópialo otra vez de @BotFather.' : 'No se pudo comprobar: ' + motivoError(e), true);
     }
+  };
+  $('btnVerToken').onclick = () => {
+    const t = $('tgToken'); t.type = t.type === 'password' ? 'text' : 'password';
+    $('btnVerToken').textContent = t.type === 'password' ? 'Ver' : 'Ocultar';
   };
   $('btnDesvincular').onclick = () => {
     if (!tg.chat) return pintarTg();
