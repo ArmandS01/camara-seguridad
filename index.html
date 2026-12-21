@@ -481,8 +481,12 @@ function tgForm(campos) {
   return f;
 }
 async function tgApi(metodo, campos = {}) {
-  const r = await fetch(`https://api.telegram.org/bot${tgToken()}/${metodo}`, { method: 'POST', body: tgForm(campos) });
-  const j = await r.json().catch(() => ({ ok: false, description: r.status === 400 || r.status === 404 ? 'Unauthorized' : 'HTTP ' + r.status }));
+  const url = `https://api.telegram.org/bot${tgToken()}/${metodo}`;
+  // Sin datos se usa GET: Telegram rechaza (error 400) un formulario vacío
+  const r = Object.values(campos).some(x => x != null)
+    ? await fetch(url, { method: 'POST', body: tgForm(campos) })
+    : await fetch(url);
+  const j = await r.json().catch(() => ({ ok: false, description: 'HTTP ' + r.status }));
   if (!j.ok) throw new Error(j.description || 'HTTP ' + r.status);
   return j.result;
 }
