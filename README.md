@@ -40,3 +40,17 @@ Cuenta los autos y motos que entran a un estacionamiento y avisa en PD Park cuan
 3. Cada vehículo que entra llega a PD Park con su foto. Si en 5 minutos (se puede cambiar en PD Park) no se registra un boleto del mismo tipo (auto o moto), PD Park muestra «Vehículo sin boleto» con la foto y los botones «Registrar ahora» y «Falsa alarma». Si el bot de Telegram está vinculado, la cámara también te avisa por Telegram.
 
 La conexión es directa entre los dos teléfonos (PeerJS), sin nube. Si PD Park está desconectado, las entradas se guardan en la cámara y se envían en cuanto se conecta. La detección usa la misma IA del modo «solo personas» (COCO-SSD: car, truck y bus cuentan como auto; motorcycle como moto). Si cambias el ID de la cámara («Nuevo ID»), hay que volver a vincular PD Park.
+
+### Lectura de placas
+
+Con «Leer las placas», el teléfono lee la placa de cada vehículo que sigue y la manda a PD Park con su entrada.
+Todo corre en el teléfono, sin nube: un detector de placas (YOLOv9, de *open-image-models*) y un lector de letras
+(*fast-plate-ocr*, modelo global), los dos con licencia MIT (ver `modelos/LICENCIA.txt`), con onnxruntime-web 1.31.1.
+La primera vez se descargan unos 26 MB; después quedan guardados en el navegador.
+
+Para leer bien, la placa debe verse de frente, con luz y de al menos unos 100 píxeles de ancho en la imagen.
+Cada placa se lee varias veces mientras el vehículo está a la vista y gana la lectura más repetida; si al cruzar la
+línea todavía no hay una lectura segura, se espera hasta 3 segundos. Si no se logra, la entrada se manda sin placa.
+
+En PD Park (Ajustes › Cámaras de entrada y salida) se elige si la cámara es de entrada o de salida y qué hacer
+con la placa: llenarla al registrar, abrir el cobro al salir, avisar comparando la placa y registrar solos a los pensionados.

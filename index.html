@@ -162,13 +162,15 @@
         <option value="-1">Entran hacia arriba ↑</option>
       </select></label>
     <label>Avisarme por Telegram si una entrada no se registra en PD Park <input id="parkTg" type="checkbox" checked></label>
+    <label>Leer las placas (descarga unos 26 MB la primera vez; mejor con Wi-Fi) <input id="parkPlaca" type="checkbox"></label>
+    <div class="nota" id="parkPlacaEstado"></div>
     <div class="fila" style="margin:8px 0 4px">
       <button id="btnQRPark">QR para vincular con PD Park</button>
       <button id="btnParkCero">Poner en cero</button>
     </div>
     <div class="nota" id="parkEstado">Modo estacionamiento desactivado.</div>
     <div class="nota" id="parkCuenta" style="font-weight:600;color:var(--text)"></div>
-    <p class="nota">Coloca el teléfono fijo, apuntando a la entrada, y mueve la línea amarilla para que los vehículos la crucen. Cada auto o moto que la cruza en el sentido de la flecha cuenta como una entrada y se envía, con su foto, a PD Park (en PD Park: Ajustes › Cámara de entrada › Escanear el QR). Si en PD Park no se registra su boleto, ahí aparece un aviso. Si cambias el ID de la cámara («Nuevo ID»), hay que volver a vincular PD Park.</p>
+    <p class="nota">Coloca el teléfono fijo, apuntando a la entrada, y mueve la línea amarilla para que los vehículos la crucen. Cada auto o moto que la cruza en el sentido de la flecha cuenta como una entrada y se envía, con su foto, a PD Park (en PD Park: Ajustes › Cámaras de entrada y salida › Escanear el QR). Si en PD Park no se registra su boleto, ahí aparece un aviso. Con «Leer las placas», la placa va con cada entrada: para leerla bien, la placa debe verse de frente y de al menos unos 100 píxeles de ancho (acerca el teléfono o usa el zoom). En PD Park puedes elegir si la cámara es de entrada o de salida. Si cambias el ID de la cámara («Nuevo ID»), hay que volver a vincular PD Park.</p>
   </div>
 
   <h2>Eventos detectados <button id="btnBorrar" style="font-size:12px;padding:4px 8px;margin-left:8px">Borrar</button></h2>
@@ -472,7 +474,7 @@ function captura(cajas = [], guardar = true) {
 }
 
 // ---- Configuración guardada en este teléfono ----
-const cfgIds = ['espacioAvisos', 'tgToken', 'tgOn', 'tgVideo', 'ctlOn', 'visorOn', 'hablarOn', 'pin', 'camId', 'flash', 'nocturno', 'audio', 'parkOn', 'parkEje', 'parkPos', 'parkDir', 'parkTg'];
+const cfgIds = ['espacioAvisos', 'tgToken', 'tgOn', 'tgVideo', 'ctlOn', 'visorOn', 'hablarOn', 'pin', 'camId', 'flash', 'nocturno', 'audio', 'parkOn', 'parkEje', 'parkPos', 'parkDir', 'parkTg', 'parkPlaca'];
 const tg = { chat: null, bot: null };   // cuenta de Telegram vinculada y usuario del bot
 function v(e) { return e.type === 'checkbox' ? e.checked : e.value.trim(); }
 function guardarCfg() {
@@ -924,6 +926,7 @@ function pitido() {
   o.start(); o.stop(audioCtx.currentTime + 1.2);
 }
 </script>
+<script src="placas.js"></script>
 <script src="estacionamiento.js"></script>
 </body>
 </html>

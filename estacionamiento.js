@@ -8,7 +8,7 @@ const PARK_KEY = 'camara-park';
 const CLASES_PARK = { car: 'auto', truck: 'auto', bus: 'auto', motorcycle: 'moto' };
 const park = {
   clave: '', cola: [], hoy: { fecha: '', auto: 0, moto: 0, sin: 0 }, avisados: [], estados: {},
-  conns: new Set(), pistas: [], sigId: 1, corriendo: false, fotos: new Map()
+  conns: new Set(), pistas: [], sigId: 1, corriendo: false, fotos: new Map(), pendientes: []
 };
 
 function parkGuardar() {
@@ -82,7 +82,8 @@ function parkDibujar() {
   for (const p of park.pistas) {
     const [x1, y1] = P(p.caja[0], p.caja[1]), [x2, y2] = P(p.caja[0] + p.caja[2], p.caja[1] + p.caja[3]);
     g.strokeStyle = p.contado ? '#22c55e' : '#3b82f6'; g.strokeRect(x1, y1, x2 - x1, y2 - y1);
-    g.fillStyle = g.strokeStyle; g.fillText(parkTipo(p) + (p.contado ? ' ✓' : ''), x1 + 3, y1 - 4);
+    const pl = p.placas ? placaGanadora(p.placas) : null;
+    g.fillStyle = g.strokeStyle; g.fillText(parkTipo(p) + (pl && pl.texto ? ' ' + pl.texto + (pl.seguro ? '' : '?') : '') + (p.contado ? ' ✓' : ''), x1 + 3, y1 < 34 * devicePixelRatio ? y1 + 16 * devicePixelRatio : y1 - 4);
   }
 }
 addEventListener('resize', () => parkDibujar());
@@ -129,12 +130,17 @@ async function parkCiclo() {
         try {
           const det = await modelo.detect(fuenteIA(), 20, 0.35);
           parkPaso(det.filter(d => CLASES_PARK[d.class] && d.score >= 0.4));
+          await parkLeerPlaca();
         } catch (e) { log('Error de la IA (estacionamiento): ' + e.message); await esperar(2000); }
+        parkPendientes();
         parkDibujar();
       } else if (!park.pistas.length) await esperar(600);
       await esperar(Math.max(60, 350 - (Date.now() - t0)));
     }
-  } finally { park.corriendo = false; park.pistas = []; parkDibujar(); }
+  } finally {
+    for (const x of park.pendientes) parkEntradaFin(x.p, x.at, x.foto);   // lo que esperaba su placa se manda igual
+    park.pendientes = []; park.corriendo = false; park.pistas = []; parkDibujar();
+  }
 }
 
 // Foto pequeña del vehículo que entró (con su recuadro), para PD Park y Telegram
@@ -149,15 +155,39 @@ function parkFoto(p) {
   g.fillText(new Date().toLocaleString(), 8, 20);
   return c.toDataURL('image/jpeg', 0.6);
 }
+// ---- Placas: mientras se sigue un vehículo se lee su placa varias veces y se vota ----
+function parkPlacaOn() { return $('parkPlaca').checked && typeof placaListo === 'function'; }
+async function parkLeerPlaca() {
+  if (!parkPlacaOn() || !placaListo()) return;
+  // Primero los que ya cruzaron y esperan su placa; después el vehículo más grande (más cerca) sin placa segura
+  const cand = park.pendientes.map(x => x.p).filter(p => Date.now() - p.visto < 700)
+    .concat(park.pistas.filter(p => !p.contado && Date.now() - p.visto < 700 && !placaGanadora(p.placas).seguro).sort((a, b) => b.caja[2] * b.caja[3] - a.caja[2] * a.caja[3]));
+  const p = cand[0]; if (!p) return;
+  const r = await placaLeerVehiculo(video, p.caja);
+  p.placas = p.placas || {}; placaVotar(p.placas, r);
+}
+function parkPendientes() {
+  const ahora = Date.now();
+  park.pendientes = park.pendientes.filter(x => {
+    if (!placaGanadora(x.p.placas).seguro && ahora - x.at < 3000) return true;
+    parkEntradaFin(x.p, x.at, x.foto); return false;
+  });
+}
 function parkEntrada(p) {
-  const tipo = parkTipo(p), h = parkHoy();
+  let foto = ''; try { foto = parkFoto(p); } catch {}
+  // Si todavía no hay una placa segura, se espera hasta 3 s (el vehículo sigue a la vista) antes de mandar la entrada
+  if (parkPlacaOn() && placaListo() && !placaGanadora(p.placas).seguro) { park.pendientes.push({ p, at: Date.now(), foto }); return; }
+  parkEntradaFin(p, Date.now(), foto);
+}
+function parkEntradaFin(p, at, foto) {
+  const tipo = parkTipo(p), h = parkHoy(), g = placaGanadora(p.placas), placa = g.puntos >= 0.85 ? g.texto : '';
   h[tipo]++;
-  const e = { id: 'e' + Date.now().toString(36) + idAleatorio(4), tipo, at: Date.now(), foto: '' };
-  try { e.foto = parkFoto(p); } catch {}
-  park.fotos.set(e.id, { foto: e.foto, tipo, at: e.at });
+  const e = { id: 'e' + at.toString(36) + idAleatorio(4), tipo, at, foto };
+  if (placa) e.placa = placa;
+  park.fotos.set(e.id, { foto, tipo, at, placa });
   if (park.fotos.size > 40) park.fotos.delete(park.fotos.keys().next().value);
   park.cola.push(e); parkGuardar();
-  log(`Entró ${tipo === 'moto' ? 'una moto' : 'un auto'} (hoy: ${h.auto} auto${h.auto === 1 ? '' : 's'}, ${h.moto} moto${h.moto === 1 ? '' : 's'})`);
+  log(`Entró ${tipo === 'moto' ? 'una moto' : 'un auto'}${placa ? ' con placa ' + placa : parkPlacaOn() ? ' (sin leer la placa)' : ''} (hoy: ${h.auto} auto${h.auto === 1 ? '' : 's'}, ${h.moto} moto${h.moto === 1 ? '' : 's'})`);
   parkEnviarCola();
   parkPintar();
 }
@@ -212,7 +242,7 @@ async function parkResultado(d) {
       const f = park.fotos.get(id);
       let blob = null;
       try { if (f?.foto) blob = await (await fetch(f.foto)).blob(); } catch {}
-      const quien = f ? (f.tipo === 'moto' ? 'Una moto' : 'Un auto') : 'Un vehículo';
+      const quien = (f ? (f.tipo === 'moto' ? 'Una moto' : 'Un auto') : 'Un vehículo') + (f?.placa || d.placa ? ' con placa ' + String(f?.placa || d.placa).slice(0, 12) : '');
       const cuando = f ? ' a las ' + new Date(f.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
       avisar('🅿️ Vehículo sin boleto', `${quien} entró${cuando} y no se registró en PD Park.`, blob, false);
     }
@@ -231,6 +261,17 @@ $('parkOn').addEventListener('change', () => {
     parkCiclo();
   }
 });
+async function parkPlacaPreparar() {
+  const est = $('parkPlacaEstado');
+  if (!$('parkPlaca').checked) { est.textContent = ''; return; }
+  if (placaListo()) { est.textContent = 'Lector de placas listo.'; return; }
+  est.textContent = 'Descargando el lector de placas…';
+  const ok = await placaCargar();
+  if (!$('parkPlaca').checked) return;
+  est.textContent = ok ? 'Lector de placas listo.' : 'No se pudo cargar el lector de placas (' + placaIA.error + '). Se cuentan los vehículos sin placa; vuelve a marcar la casilla para reintentar.';
+  if (ok) log('Lector de placas listo'); else log('Error al cargar el lector de placas: ' + placaIA.error);
+}
+$('parkPlaca').addEventListener('change', () => { if ($('parkPlaca').checked) parkPlacaPreparar(); else $('parkPlacaEstado').textContent = ''; });
 $('btnParkCero').onclick = () => {
   if (!confirm('¿Poner en cero el conteo de hoy? Las entradas que faltan por enviar a PD Park se siguen enviando.')) return;
   park.hoy = { fecha: parkFecha(), auto: 0, moto: 0, sin: 0 }; parkGuardar(); parkPintar();
@@ -242,3 +283,4 @@ if ($('parkOn').checked) {
   if (!stream) setTimeout(() => { if (!stream) encender(); }, 800);
   parkCiclo();
 }
+if ($('parkPlaca').checked) parkPlacaPreparar();

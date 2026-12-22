@@ -1,0 +1,30 @@
+Modelos de lectura de placas usados por placas.js
+
+placas-detector.onnx = yolo-v9-t-384-license-plates-end2end.onnx de https://github.com/ankandrew/open-image-models
+  SHA-256 888397b96d761c89db40bc9c305838e8652660f5e282c2cadebbe8d2951a77a8
+placas-lector.onnx = cct_xs_v2_global.onnx de https://github.com/ankandrew/fast-plate-ocr
+  SHA-256 8031afb5fdc6b4d80462c9d542f1284ebd2cfddf5dbacd62609848d7e2855f44
+
+Los dos proyectos tienen esta licencia:
+
+MIT License
+
+Copyright (c) 2024 ankandrew
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
