@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Instalar el puente de sirena</title>
+<style>
+  body{font-family:system-ui,sans-serif;max-width:640px;margin:24px auto;padding:0 16px;background:#0f1115;color:#e6e6e6;line-height:1.5}
+  h1{font-size:1.4em} .caja{background:#171a21;border:1px solid #2a2f3a;border-radius:12px;padding:16px;margin:16px 0}
+  .nota{color:#9aa3b2;font-size:.92em} a{color:#7aa7ff} ol li{margin:6px 0}
+  esp-web-install-button button{font-size:1.1em;padding:12px 20px;border-radius:10px;border:0;background:#2563eb;color:#fff;cursor:pointer}
+</style>
+<script type="module" src="ewt/install-button.js"></script>
+</head>
+<body>
+<h1>Instalar el programa en el puente de sirena (ESP32)</h1>
+<div class="caja">
+  <ol>
+    <li>Usa una <b>computadora</b> con <b>Chrome</b> o <b>Edge</b> (en teléfonos no funciona).</li>
+    <li>Conecta la placa ESP32 por USB con un cable <b>de datos</b> (los cables solo de carga no sirven).</li>
+    <li>Toca el botón y elige el puerto de la placa (suele llamarse «CP2102», «CH340» o «USB Serial»).</li>
+  </ol>
+  <esp-web-install-button manifest="manifest.json">
+    <button slot="activate">Instalar en el ESP32</button>
+    <span slot="unsupported">Este navegador no puede instalar: abre esta página en Chrome o Edge de una computadora.</span>
+    <span slot="not-allowed">Abre esta página desde la dirección https para poder instalar.</span>
+  </esp-web-install-button>
+  <p class="nota">Si no aparece ningún puerto, instala el controlador USB de tu placa (CP210x o CH340) y vuelve a intentar. Si la instalación no arranca, mantén presionado el botón BOOT de la placa mientras empieza.</p>
+</div>
+<div class="caja">
+  <b>Después de instalar</b>
+  <ol>
+    <li>Con el teléfono, conéctate a la red Wi-Fi <b>Sirena-XXXX</b> (contraseña <b>sirena1234</b>).</li>
+    <li>Abre <b>http://192.168.4.1</b> y pon el Wi-Fi del lugar y el <b>código de vinculación</b> que copias en la página de la cámara (sección «Sirena»).</li>
+    <li>Aprende el botón del control de la sirena, prueba y toca «Terminar y conectar».</li>
+  </ol>
+  <p class="nota">Instrucciones completas, piezas y conexiones: <a href="https://github.com/ArmandS01/camara-seguridad/tree/main/sirena">carpeta sirena</a>.</p>
+</div>
+</body>
+</html>

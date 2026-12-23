@@ -31,6 +31,12 @@ Activa «Permitir ver en directo» y escanea «QR para ver en directo» con tu t
 
 **Hablar (audio en los dos sentidos):** en el visor, «Hablar» usa el micrófono de tu teléfono y tu voz sale por el altavoz del teléfono-cámara. Se puede desactivar en la cámara con «Permitir hablar desde el visor».
 
+## Sirena
+
+Con la alarma armada, al detectar puede hacer sonar una sirena inalámbrica de 433 MHz (las que traen control) o una sirena de cable de 12 V,
+a través de un pequeño «puente» con ESP32. Las órdenes van firmadas con el código de vinculación. Desde Telegram: `/sirena` y `/silencio`.
+Piezas, conexiones e instalador web: carpeta [`sirena/`](sirena/).
+
 ## Modo estacionamiento (PD Park)
 
 Cuenta los autos y motos que entran a un estacionamiento y avisa en PD Park cuando uno no se registra.

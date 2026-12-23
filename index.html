@@ -142,6 +142,31 @@
     <p class="nota">Escanea el QR con tu teléfono personal: verás la cámara en directo, con sonido, y podrás armarla o desarmarla. El ID funciona como contraseña: no lo compartas, y si quieres más seguridad pon un PIN.</p>
   </div>
 
+  <h2>Sirena (433 MHz o de cable)</h2>
+  <div class="ajustes">
+    <label>Hacer sonar una sirena al detectar (con la alarma armada) <input id="sirenaOn" type="checkbox"></label>
+    <label>Sonar durante
+      <select id="sirDur">
+        <option value="10">10 segundos</option>
+        <option value="30" selected>30 segundos</option>
+        <option value="60">1 minuto</option>
+        <option value="120">2 minutos</option>
+        <option value="300">5 minutos</option>
+      </select></label>
+    <label>Código de vinculación <input id="sirCodigo" type="password" autocomplete="off" spellcheck="false" style="flex:1;max-width:60%"></label>
+    <div class="fila" style="margin:8px 0 4px">
+      <button id="btnSirCopiar">Copiar</button>
+      <button id="btnSirVer">Ver</button>
+      <button id="btnSirNuevo">Nuevo código</button>
+    </div>
+    <div class="fila" style="margin:4px 0">
+      <button id="btnSirProbar">Probar sirena (3 s)</button>
+      <button id="btnSirCallar">Apagar sirena</button>
+    </div>
+    <div class="nota" id="sirEstado">Sirena desactivada.</div>
+    <p class="nota">Necesita el «puente de sirena»: una placa ESP32 con un transmisor de 433 MHz (para sirenas inalámbricas que traen control) o con un relevador (para sirenas de cable de 12 V). Copia este código en la página de configuración del puente. El código funciona como contraseña: quien lo tenga puede hacer sonar la sirena. Instrucciones y piezas: carpeta <a href="https://github.com/ArmandS01/camara-seguridad/tree/main/sirena" target="_blank" rel="noopener">sirena</a>. Desde Telegram: /sirena y /silencio.</p>
+  </div>
+
   <div id="qrCaja">
     <div id="qr"></div>
     <div id="qrTexto"></div>
@@ -293,6 +318,7 @@ function desarmar(silencioso) {
   clearTimeout(armando); armando = null;
   if (armada && !silencioso) log('Sistema desarmado');
   clearTimeout(temporizadorAviso); temporizadorAviso = null; avisosPendientes = 0;   // no enviar resúmenes pendientes
+  if (armada && window.sirenaApagar) sirenaApagar();
   armada = false;
   $('btnArmar').textContent = 'Armar'; $('btnArmar').classList.remove('peligro');
   if (stream) estado('Vigilando (desarmada)');
@@ -452,6 +478,7 @@ function evento(frac, cajas = []) {
     else foto();
   } else foto();
   if ($('grabar').checked && !grabando) grabarClip();
+  if (window.sirenaDisparo) sirenaDisparo();
 }
 
 function nombre(ext) {
@@ -474,7 +501,7 @@ function captura(cajas = [], guardar = true) {
 }
 
 // ---- Configuración guardada en este teléfono ----
-const cfgIds = ['espacioAvisos', 'tgToken', 'tgOn', 'tgVideo', 'ctlOn', 'visorOn', 'hablarOn', 'pin', 'camId', 'flash', 'nocturno', 'audio', 'parkOn', 'parkEje', 'parkPos', 'parkDir', 'parkTg', 'parkPlaca'];
+const cfgIds = ['espacioAvisos', 'tgToken', 'tgOn', 'tgVideo', 'ctlOn', 'visorOn', 'hablarOn', 'pin', 'camId', 'flash', 'nocturno', 'audio', 'parkOn', 'parkEje', 'parkPos', 'parkDir', 'parkTg', 'parkPlaca', 'sirenaOn', 'sirCodigo', 'sirDur'];
 const tg = { chat: null, bot: null };   // cuenta de Telegram vinculada y usuario del bot
 function v(e) { return e.type === 'checkbox' ? e.checked : e.value.trim(); }
 function guardarCfg() {
@@ -536,6 +563,7 @@ async function tgApi(metodo, campos = {}) {
 function teclado() {
   const filas = [[{ text: 'Desarmar', callback_data: 'desarmar' }, { text: 'Otra foto', callback_data: 'foto' }]];
   if ($('visorOn').checked && location.protocol === 'https:') filas.push([{ text: 'Ver en directo', url: visorUrl() }]);
+  if ($('sirenaOn').checked) filas.push([{ text: 'Apagar sirena', callback_data: 'silencio' }, { text: 'Hacer sonar', callback_data: 'sirena' }]);
   return { inline_keyboard: filas };
 }
 async function enviarTg(texto, foto, conBotones) {
@@ -753,7 +781,8 @@ function cerrarPeer() {
 const COMANDOS = [
   ['armar', 'Armar la alarma'], ['desarmar', 'Desactivar la alarma'], ['foto', 'Foto de lo que ve la cámara'],
   ['estado', 'Estado de la cámara'], ['directo', 'Enlace para ver en directo'], ['flash', 'Flash siempre encendido'],
-  ['sinflash', 'Apagar el flash'], ['encender', 'Encender la cámara'], ['apagar', 'Apagar la cámara']
+  ['sinflash', 'Apagar el flash'], ['encender', 'Encender la cámara'], ['apagar', 'Apagar la cámara'],
+  ['sirena', 'Hacer sonar la sirena'], ['silencio', 'Apagar la sirena']
 ];
 function nombreEstado() {
   if (!stream) return 'cámara apagada';
@@ -780,6 +809,13 @@ async function orden(cmd, responder) {
     if (stream) revisarFlash();
     return responder(cmd === 'flash' ? 'Flash' : 'Sin flash', !ok ? 'Este teléfono no permite controlar el flash'
       : cmd === 'flash' ? (stream ? 'Flash encendido' : 'Se encenderá al encender la cámara') : 'Flash apagado');
+  }
+  if (cmd === 'sirena' || cmd === 'silencio') {
+    if (!$('sirenaOn').checked || !window.sirCodigo || !sirCodigo()) return responder('Sin sirena', 'Activa la sirena en la página de la cámara y vincula el puente');
+    if (cmd === 'silencio') { sirenaApagar('orden'); return responder('Sirena', 'Orden de apagar enviada'); }
+    const dur = +$('sirDur').value || 30; SIR.sonandoHasta = Date.now() + dur * 1000;
+    const ok = await sirOrden('on', dur);
+    return responder('Sirena', ok ? `Sonando ${dur} segundos. Escribe /silencio para apagarla.` : 'Se mandará en cuanto la cámara se conecte al servidor de la sirena');
   }
   if (cmd === 'directo') return responder('Ver en directo', $('visorOn').checked ? visorUrl()
     : 'Activa «Permitir ver en directo» en la página de la cámara');
@@ -928,5 +964,6 @@ function pitido() {
 </script>
 <script src="placas.js"></script>
 <script src="estacionamiento.js"></script>
+<script src="sirena.js"></script>
 </body>
 </html>
